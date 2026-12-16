@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-light-gradient-style="intense" data-default-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta name="description" content="Upload Bill of Lading - al Maha Petroleum Products Marketing Company" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Upload Bill | al Maha Petroleum Products Marketing Company</title>
+    <link rel="icon" href="/almaha-logo-icon.png" type="image/png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../internal_systems.css" />
+    <link rel="stylesheet" href="../supervisor-menu.css" />
+    <script>
+      (function () {
+        try {
+          var stored =
+            localStorage.getItem("bol-theme");
+          var theme =
+            stored === "light" || stored === "dark"
+              ? stored
+              : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
+    <script src="../theme.js" defer></script>
+    <script src="../gradient-color.js" defer></script>
+    <script src="../portal-branding.js" defer></script>
+    <script async src="/upload-document/opencv.js"></script>
+    <script src="/upload-document/jscanify.min.js"></script>
+    <script src="../portal-authz.js" defer></script>
+    <script src="../api-fetch.js" defer></script>
+    <script src="/upload-document/upload-document.js" defer></script>
+    <script src="../supervisor-menu.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header" data-supervisor-app="bol">
+      <div class="site-header__inner">
+        <img
+          class="site-header__logo"
+          src="/AlMaha-logo.png"
+          alt="al Maha Petroleum Products Marketing Company"
+          width="120"
+          height="40"
+          decoding="async"
+        />
+        <div class="site-header__brand">
+          <div class="site-header__brand-text">
+            <div class="site-header__title">al Maha Petroleum Products Marketing Company</div>
+            <div class="site-header__subtitle">Bill of Lading Automation</div>
+          </div>
+        </div>
+        <div class="site-header__actions">
+          <div class="site-header__utilities">
+            <button
+              type="button"
+              class="header-icon-btn"
+              id="btn-logout"
+              data-supervisor-signout-target
+              hidden
+              aria-label="Log Out"
+              title="Log Out"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="theme-toggle"
+              id="theme-toggle"
+              aria-label="Toggle Theme"
+              title="Toggle Theme"
+            >
+              <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+                </svg>
+              </span>
+              <span class="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 14.5A8.5 8.5 0 0 1 9.5 3 7 7 0 1 0 21 14.5z" />
+                </svg>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="header-icon-btn supervisor-menu-btn"
+              id="supervisor-menu-btn"
+              data-signout="#btn-logout"
+              aria-label="Menu"
+              title="Menu"
+            >
+              <svg class="supervisor-menu-btn__open" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <line x1="4" y1="7" x2="20" y2="7" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="17" x2="20" y2="17" />
+              </svg>
+              <svg class="supervisor-menu-btn__close" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <line x1="6" y1="6" x2="18" y2="18" />
+                <line x1="18" y1="6" x2="6" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="container upload-bill-page" id="upload-bill-main" hidden>
+      <div class="page-heading">
+        <h1>Upload Bill of Lading</h1>
+      </div>
+
+      <div class="upload-bill__wizard">
+      <div class="step-indicator" id="upload-bill-step-indicator" aria-label="Upload progress">
+        <button type="button" class="step-indicator__item is-active" id="step-indicator-details" aria-label="Step 1: Details" aria-current="step" disabled>
+          <span class="step-indicator__label">Details</span>
+          <span class="step-indicator__num" aria-hidden="true">1</span>
+        </button>
+        <span class="step-indicator__divider" aria-hidden="true"></span>
+        <button type="button" class="step-indicator__item" id="step-indicator-capture" aria-label="Step 2: Capture" disabled>
+          <span class="step-indicator__label">Capture</span>
+          <span class="step-indicator__num" aria-hidden="true">2</span>
+        </button>
+        <span class="step-indicator__divider" aria-hidden="true"></span>
+        <button type="button" class="step-indicator__item" id="step-indicator-review" aria-label="Step 3: Review" disabled>
+          <span class="step-indicator__label">Review</span>
+          <span class="step-indicator__num" aria-hidden="true">3</span>
+        </button>
+      </div>
+
+      <p class="admin-status" id="upload-bill-status" hidden></p>
+
+      <div class="form-panel upload-bill__panel">
+        <!-- Step 1: Details -->
+        <section class="upload-bill__step is-active" id="step-details" aria-labelledby="step-details-heading">
+          <h2 class="upload-bill__step-title" id="step-details-heading">Enter shipment details</h2>
+
+          <div class="upload-bill__details-grid">
+            <div class="form-group">
+              <label class="form-label" for="fuel-station-search" id="fuel-station-label">
+                Fuel Station No. <span class="required">*</span>
+              </label>
+              <div class="upload-bill__station-picker" id="fuel-station-picker">
+                <div class="upload-bill__station-field">
+                  <input
+                    class="form-control upload-bill__station-search"
+                    type="text"
+                    id="fuel-station-search"
+                    name="fuelStationSearch"
+                    autocomplete="off"
+                    placeholder="Select or search..."
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="fuel-station-results"
+                  />
+                  <div
+                    class="form-control upload-bill__station-display"
+                    id="fuel-station-display"
+                    hidden
+                    aria-readonly="true"
+                  ></div>
+                  <button
+                    type="button"
+                    class="upload-bill__station-trigger"
+                    id="fuel-station-trigger"
+                    aria-label="Show Fuel Station Nos."
+                    tabindex="-1"
+                  >
+                    <svg class="upload-bill__station-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+                </div>
+                <div class="upload-bill__station-menu" id="fuel-station-menu" hidden>
+                  <div
+                    class="upload-bill__station-results"
+                    id="fuel-station-results"
+                    role="listbox"
+                  ></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="shipment-no">
+                Shipment No. <span class="required">*</span>
+              </label>
+              <div class="form-field-slot">
+                <input
+                  class="form-control upload-bill__shipment-no"
+                  type="text"
+                  id="shipment-no"
+                  name="shipmentNo"
+                  autocomplete="off"
+                  required
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="upload-bill__shortages">
+            <div class="upload-bill__shortages-header">
+              <h3 class="upload-bill__shortages-title">Delivery details</h3>
+            </div>
+
+            <div
+              id="shortage-list"
+              class="upload-bill__shortage-list"
+              aria-live="polite"
+              aria-busy="true"
+              aria-label="Loading fuel products"
+            >
+              <div class="upload-bill__shortage-row upload-bill__shortage-row--skeleton" aria-hidden="true">
+                <div class="skeleton-block skeleton-block--fuel-label"></div>
+                <div class="upload-bill__shortage-fields">
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="upload-bill__shortage-row upload-bill__shortage-row--skeleton" aria-hidden="true">
+                <div class="skeleton-block skeleton-block--fuel-label"></div>
+                <div class="upload-bill__shortage-fields">
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="upload-bill__shortage-row upload-bill__shortage-row--skeleton" aria-hidden="true">
+                <div class="skeleton-block skeleton-block--fuel-label"></div>
+                <div class="upload-bill__shortage-fields">
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="upload-bill__shortage-row upload-bill__shortage-row--skeleton" aria-hidden="true">
+                <div class="skeleton-block skeleton-block--fuel-label"></div>
+                <div class="upload-bill__shortage-fields">
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="upload-bill__shortage-row upload-bill__shortage-row--skeleton" aria-hidden="true">
+                <div class="skeleton-block skeleton-block--fuel-label"></div>
+                <div class="upload-bill__shortage-fields">
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <template id="shortage-row-template">
+              <div class="upload-bill__shortage-row" data-product-id="">
+                <span class="upload-bill__shortage-fuel-label"></span>
+                <div class="upload-bill__shortage-fields">
+                  <label class="upload-bill__shortage-field">
+                    <span class="upload-bill__shortage-field-label">Received</span>
+                    <input
+                      class="upload-bill__shortage-value upload-bill__shortage-value--received"
+                      type="number"
+                      min="0"
+                      step="any"
+                      autocomplete="off"
+                    />
+                  </label>
+                  <label class="upload-bill__shortage-field">
+                    <span class="upload-bill__shortage-field-label">Shortage</span>
+                    <input
+                      class="upload-bill__shortage-value upload-bill__shortage-value--shortage"
+                      type="number"
+                      min="0"
+                      step="any"
+                      autocomplete="off"
+                    />
+                  </label>
+                </div>
+              </div>
+            </template>
+            <template id="shortage-skeleton-template">
+              <div class="upload-bill__shortage-row upload-bill__shortage-row--skeleton" aria-hidden="true">
+                <div class="skeleton-block skeleton-block--fuel-label"></div>
+                <div class="upload-bill__shortage-fields">
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                  <div class="upload-bill__shortage-field">
+                    <div class="skeleton-block skeleton-block--field-label"></div>
+                    <div class="skeleton-block skeleton-block--input"></div>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <!-- Processing -->
+        <section class="upload-bill__step upload-bill__step--processing" id="step-processing" aria-live="polite" hidden>
+          <div class="upload-bill__spinner" aria-hidden="true"></div>
+          <p class="upload-bill__processing-text" id="processing-text">Detecting document edges…</p>
+        </section>
+
+        <!-- Step 3: Adjust borders -->
+        <section class="upload-bill__step" id="step-adjust" hidden>
+          <h2 class="upload-bill__step-title">Adjust document borders</h2>
+          <p class="upload-bill__hint">Drag the corners to match the document edges.</p>
+          <div class="upload-bill__adjust-stage" id="adjust-stage">
+            <canvas id="adjust-canvas" aria-label="Adjust document corners"></canvas>
+          </div>
+          <div class="upload-bill__preview-toolbar" role="toolbar" aria-label="Adjust actions">
+            <button
+              type="button"
+              class="upload-bill__preview-icon-btn"
+              id="btn-retake-adjust"
+              aria-label="Retake Photo"
+              title="Retake Photo"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+                <path d="M21 3v5h-5" />
+                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+                <path d="M3 21v-5h5" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="upload-bill__preview-icon-btn"
+              id="btn-apply-crop"
+              aria-label="Apply Crop"
+              title="Apply Crop"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </button>
+          </div>
+        </section>
+
+        <!-- Step 2: Capture -->
+        <section class="upload-bill__step" id="step-capture" aria-labelledby="step-capture-heading" hidden>
+          <h2 class="upload-bill__step-title" id="step-capture-heading">Capture</h2>
+          <p class="upload-bill__hint">Take a photo or upload an image, then continue to review.</p>
+          <input
+            class="upload-bill__file-input"
+            type="file"
+            id="camera-input"
+            accept="image/jpeg,image/png,image/webp"
+            capture="environment"
+          />
+          <input
+            class="upload-bill__file-input"
+            type="file"
+            id="upload-input"
+            accept="image/jpeg,image/png,image/webp"
+          />
+          <div class="upload-bill__preview-toolbar" role="toolbar" aria-label="Image actions">
+            <div class="upload-bill__capture-menu">
+              <button
+                type="button"
+                class="upload-bill__preview-icon-btn"
+                id="btn-capture"
+                aria-label="Add Photo"
+                title="Add Photo"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="capture-menu-panel"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                  <circle cx="12" cy="13" r="3" />
+                </svg>
+              </button>
+            </div>
+            <button
+              type="button"
+              class="upload-bill__preview-icon-btn"
+              id="btn-preview-adjust"
+              aria-label="Adjust Borders"
+              title="Adjust Borders"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+                <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+              </svg>
+            </button>
+            <div class="upload-bill__capture-menu-panel" id="capture-menu-panel" role="menu" hidden>
+              <button type="button" class="upload-bill__capture-menu-item" role="menuitem" id="btn-capture-camera">
+                Take Photo
+              </button>
+              <button type="button" class="upload-bill__capture-menu-item" role="menuitem" id="btn-capture-upload">
+                Upload Image
+              </button>
+            </div>
+          </div>
+          <div class="upload-bill__preview-grid">
+            <figure class="upload-bill__preview-card">
+              <div class="upload-bill__preview-frame" id="preview-frame">
+                <p class="upload-bill__preview-empty" id="preview-empty">
+                  Tap the camera icon to take a photo or upload an image.
+                </p>
+                <img id="preview-cropped" alt="Auto-cropped document" hidden />
+                <button
+                  type="button"
+                  class="upload-bill__preview-expand-btn"
+                  id="btn-preview-expand"
+                  aria-label="View Full-Size Document"
+                  hidden
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 3 21 3 21 9" />
+                    <line x1="21" y1="3" x2="14" y2="10" />
+                    <polyline points="9 21 3 21 3 15" />
+                    <line x1="3" y1="21" x2="10" y2="14" />
+                    <polyline points="9 3 3 3 3 9" />
+                    <line x1="3" y1="3" x2="10" y2="10" />
+                    <polyline points="15 21 21 21 21 15" />
+                    <line x1="21" y1="21" x2="14" y2="14" />
+                  </svg>
+                </button>
+              </div>
+            </figure>
+          </div>
+        </section>
+
+        <!-- Step 3: Review -->
+        <section class="upload-bill__step" id="step-review" aria-labelledby="step-review-heading" hidden>
+          <h2 class="upload-bill__step-title" id="step-review-heading">Review before sending</h2>
+          <p class="upload-bill__hint">Confirm the cropped bill and delivery details footer look correct.</p>
+          <div class="upload-bill__preview-toolbar" role="toolbar" aria-label="Send actions">
+            <button
+              type="button"
+              class="upload-bill__preview-icon-btn"
+              id="btn-send-review"
+              aria-label="Send"
+              title="Send"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <polyline points="3 7 12 13 21 7" />
+              </svg>
+            </button>
+          </div>
+          <div class="upload-bill__preview-grid">
+            <figure class="upload-bill__preview-card">
+              <div class="upload-bill__preview-frame">
+                <img id="review-composite" alt="Bill with delivery details footer" />
+                <button
+                  type="button"
+                  class="upload-bill__preview-expand-btn"
+                  id="btn-review-expand"
+                  aria-label="View Full-Size Bill Preview"
+                  hidden
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 3 21 3 21 9" />
+                    <line x1="21" y1="3" x2="14" y2="10" />
+                    <polyline points="9 21 3 21 3 15" />
+                    <line x1="3" y1="21" x2="10" y2="14" />
+                    <polyline points="9 3 3 3 3 9" />
+                    <line x1="3" y1="3" x2="10" y2="10" />
+                    <polyline points="15 21 21 21 21 15" />
+                    <line x1="21" y1="21" x2="14" y2="14" />
+                  </svg>
+                </button>
+              </div>
+            </figure>
+          </div>
+        </section>
+
+        <!-- Step 4: Success -->
+        <section class="upload-bill__step" id="step-success" hidden>
+          <div class="upload-bill__success-panel">
+            <svg class="upload-bill__success-icon" viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+            <h2 class="upload-bill__success-title">Submitted successfully</h2>
+            <p class="upload-bill__success-text" id="success-message">
+              Bill submitted successfully.
+            </p>
+          </div>
+        </section>
+      </div>
+      </div>
+
+      <div class="upload-bill__nav-bar" id="upload-bill-nav" hidden>
+        <div class="upload-bill__nav-actions" id="nav-actions-details" data-step="details">
+          <button type="button" class="upload-bill__nav-btn" id="btn-back-details-disabled" aria-label="Back" disabled>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+          <button type="button" class="upload-bill__nav-btn" id="btn-continue-details" aria-label="Continue To Upload">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 6 15 12 9 18" />
+            </svg>
+          </button>
+        </div>
+        <div class="upload-bill__nav-actions" id="nav-actions-capture" data-step="capture" hidden>
+          <button type="button" class="upload-bill__nav-btn upload-bill__nav-btn--back" id="btn-back-to-details" aria-label="Back">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+          <button type="button" class="upload-bill__nav-btn" id="btn-confirm" aria-label="Continue To Review" disabled>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 6 15 12 9 18" />
+            </svg>
+          </button>
+        </div>
+        <div class="upload-bill__nav-actions" id="nav-actions-review" data-step="review" hidden>
+          <button type="button" class="upload-bill__nav-btn upload-bill__nav-btn--back" id="btn-back-to-capture" aria-label="Back">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+          <button type="button" class="upload-bill__nav-btn" id="btn-continue-review" aria-label="Continue To Send" disabled>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 6 15 12 9 18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <div
+      class="ticket-modal"
+      id="submit-progress-modal"
+      hidden
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="submit-progress-message"
+      aria-busy="true"
+    >
+      <div class="ticket-modal__overlay"></div>
+      <div class="ticket-modal__panel upload-bill__submit-modal-panel">
+        <div class="ticket-modal__body">
+          <div class="upload-bill__spinner" aria-hidden="true"></div>
+          <p class="upload-bill__processing-text" id="submit-progress-message">
+            Please wait while we process your send request!
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="ticket-modal" id="send-confirm-modal" hidden>
+      <div class="ticket-modal__overlay" data-send-confirm-close></div>
+      <div
+        class="ticket-modal__panel ticket-modal__panel--confirm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="send-confirm-modal-title"
+      >
+        <div class="ticket-modal__header">
+          <div class="ticket-modal__heading">
+            <h2 class="ticket-modal__title" id="send-confirm-modal-title">Send Bill of Lading?</h2>
+          </div>
+          <button
+            type="button"
+            class="confirm-modal__close"
+            id="btn-close-send-confirm"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <div class="ticket-modal__body">
+          <p class="confirm-modal__message">Are you sure you want to send this Bill of Lading?</p>
+        </div>
+        <div class="ticket-modal__actions">
+          <button type="button" class="btn btn-outline" id="btn-confirm-send">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ticket-modal" id="email-failed-modal" hidden>
+      <div class="ticket-modal__overlay" data-email-failed-close></div>
+      <div
+        class="ticket-modal__panel ticket-modal__panel--confirm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="email-failed-modal-title"
+      >
+        <div class="ticket-modal__header">
+          <div class="ticket-modal__heading">
+            <h2 class="ticket-modal__title" id="email-failed-modal-title">Email Sending Failed</h2>
+          </div>
+          <button
+            type="button"
+            class="confirm-modal__close"
+            id="btn-close-email-failed"
+            aria-label="Close"
+            data-email-failed-close
+          >
+            ×
+          </button>
+        </div>
+        <div class="ticket-modal__body">
+          <p class="confirm-modal__message">Please try again or contact administrator.</p>
+        </div>
+        <div class="ticket-modal__actions">
+          <button type="button" class="btn btn-outline" id="btn-ok-email-failed" data-email-failed-close>OK</button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="ticket-modal"
+      id="review-preview-modal"
+      hidden
+      role="dialog"
+      aria-modal="true"
+      aria-label="Bill preview"
+    >
+      <div class="ticket-modal__overlay" data-review-preview-close></div>
+      <div class="ticket-modal__panel upload-bill__review-preview-panel">
+        <button
+          type="button"
+          class="upload-bill__review-preview-close"
+          aria-label="Close Preview"
+          data-review-preview-close
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+        <div class="ticket-modal__body upload-bill__review-preview-body">
+          <img id="review-preview-full" alt="Bill with delivery details footer" />
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

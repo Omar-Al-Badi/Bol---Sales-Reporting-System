@@ -1,0 +1,5 @@
+@model (string? Text, bool Error)
+@if (!string.IsNullOrEmpty(Model.Text))
+{
+    <div class="msg@(Model.Error ? " err" : "")" role="status">@Model.Text</div>
+}

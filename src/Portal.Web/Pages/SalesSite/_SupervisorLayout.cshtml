@@ -1,0 +1,99 @@
+@{
+    var mode = ViewData["Mode"] as string ?? "login";
+    var title = ViewData["Title"] as string ?? "Daily Sales";
+
+    // Company name, logo, tab icon and gradient from App Configuration, shared with the BoL supervisor site.
+    // Rendered on the server so the first paint is already right.
+    var brand = await SupervisorBranding.LoadAsync(ViewContext.HttpContext.RequestServices, ViewContext.HttpContext.RequestAborted);
+}
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-default-theme="light" data-light-gradient-style="@brand.GradientStyle" data-header-gradient-style="@brand.HeaderGradientStyle" data-server-gradient="1" data-server-branding="1" data-branding-ready="">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <title>@title | @brand.CompanyName</title>
+    <link rel="icon" href="@brand.IconUrl" type="image/png">
+    <link rel="stylesheet" href="~/internal_systems.css" asp-append-version="true">
+    <style>html:not([data-theme="dark"]){@brand.GradientVars}</style>
+    <link rel="stylesheet" href="~/sales/sales-supervisor.css" asp-append-version="true">
+    <link rel="stylesheet" href="~/supervisor-menu.css" asp-append-version="true">
+    <script>window.__SUPERVISOR_SITE__ = { subtitle: "@SalesSite.Subtitle", home: "/" };</script>
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("bol-theme");
+          var theme = stored === "light" || stored === "dark"
+            ? stored
+            : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
+    <script src="~/theme.js" defer asp-append-version="true"></script>
+    <script src="~/gradient-color.js" defer asp-append-version="true"></script>
+    <script src="~/portal-branding.js" defer asp-append-version="true"></script>
+</head>
+<body>
+<header class="site-header" data-supervisor-app="sales">
+    <div class="site-header__inner">
+        <img class="site-header__logo" src="@brand.LogoUrl" alt="@brand.CompanyName" width="120" height="40" decoding="async">
+        <div class="site-header__brand">
+            <div class="site-header__brand-text">
+                <div class="site-header__title">@brand.CompanyName</div>
+                <div class="site-header__subtitle">@SalesSite.Subtitle</div>
+            </div>
+        </div>
+        <div class="site-header__actions">
+            <div class="site-header__utilities">
+                @if (mode == "station")
+                {
+                    @* Signed out through the header menu (supervisor-menu.js submits this form). *@
+                    <form method="post" action="/SignOut" id="sales-signout-form" hidden>
+                        @Html.AntiForgeryToken()
+                    </form>
+                }
+                <button type="button" class="theme-toggle@(brand.ShowTestModeIndicator ? " theme-toggle--test-mode" : "")" id="theme-toggle" aria-label="Toggle Theme" title="Toggle Theme">
+                    <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <circle cx="12" cy="12" r="4" />
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+                        </svg>
+                    </span>
+                    <span class="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 14.5A8.5 8.5 0 0 1 9.5 3 7 7 0 1 0 21 14.5z" />
+                        </svg>
+                    </span>
+                </button>
+                @if (mode == "station")
+                {
+                    <button type="button" class="header-icon-btn supervisor-menu-btn" id="supervisor-menu-btn" data-signout="#sales-signout-form" aria-label="Menu" title="Menu">
+                        <svg class="supervisor-menu-btn__open" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <line x1="4" y1="7" x2="20" y2="7" />
+                            <line x1="4" y1="12" x2="20" y2="12" />
+                            <line x1="4" y1="17" x2="20" y2="17" />
+                        </svg>
+                        <svg class="supervisor-menu-btn__close" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                        </svg>
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</header>
+<main>
+    @if (mode == "station")
+    {
+        <h1 class="sales-page-title">@SalesSite.Subtitle</h1>
+    }
+    @RenderBody()
+</main>
+<script src="~/sales/sales-supervisor.js" asp-append-version="true"></script>
+<script src="~/supervisor-menu.js" asp-append-version="true"></script>
+</body>
+</html>

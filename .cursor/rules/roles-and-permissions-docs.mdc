@@ -1,0 +1,35 @@
+---
+description: Keep Roles_And_Permissions.md in sync whenever roles, policies, or access checks change
+alwaysApply: true
+---
+
+# Roles and Permissions Docs
+
+Whenever roles, policies, login paths, or capability checks change, update [`Roles_And_Permissions.md`](Roles_And_Permissions.md) in the **same change**. Do not leave the doc stale.
+
+## What counts as a roles/permissions change
+
+- New, renamed, or removed role strings
+- Policy, `RoleHelpers`, or page-middleware gate changes
+- API group or endpoint authorization changes
+- Supervisor fuel-station scoping on upload
+- Seed, bootstrap, or user-CRUD rules (who can create/edit/delete whom)
+- UI role dropdowns, nav visibility, or post-login redirects
+- Feature flags that change what a role can see or call
+
+Typical files that imply a change:
+
+- [`src/Portal.Domain/Constants/PortalConstants.cs`](src/Portal.Domain/Constants/PortalConstants.cs)
+- [`src/Portal.Application/Services/AuthServices.cs`](src/Portal.Application/Services/AuthServices.cs) (`RoleHelpers`, session)
+- [`src/Portal.Web/Auth/PortalAuth.cs`](src/Portal.Web/Auth/PortalAuth.cs)
+- User CRUD, upload, and assignment methods in [`PortalService.cs`](src/Portal.Infrastructure/Services/PortalService.cs)
+- Admin, upload-document, and login JS under `src/Portal.Web/wwwroot/`
+
+## What to update in the doc
+
+- Role list and how each role is created / signs in
+- Permission matrix
+- Check-layer notes (policies, helpers, page/UI gates)
+- Known dead or inconsistent bits (unused policy, unused `user_roles` for auth, placeholder roles)
+
+Completing a roles or permissions change without updating `Roles_And_Permissions.md` is incomplete.

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-light-gradient-style="soft">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Bill of Lading - al Maha Petroleum Products Marketing Company" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Bill of Lading | al Maha Petroleum Products Marketing Company</title>
+    <link rel="icon" href="/almaha-logo-icon.png" type="image/png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/internal_systems.css" />
+    <script>
+      (function () {
+        try {
+          var stored =
+            localStorage.getItem("bol-theme");
+          var theme =
+            stored === "light" || stored === "dark"
+              ? stored
+              : window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
+    <script src="/theme.js" defer></script>
+    <script src="/gradient-color.js" defer></script>
+    <script src="/portal-branding.js" defer></script>
+    <script src="/portal-authz.js" defer></script>
+    <script src="/nav-auth.js" defer></script>
+    <script src="/profile-menu.js" defer></script>
+    <script src="/document-management/document-management.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header__inner">
+        <img
+          class="site-header__logo"
+          src="/AlMaha-logo.png"
+          alt="al Maha Petroleum Products Marketing Company"
+          width="120"
+          height="40"
+          decoding="async"
+        />
+        <div class="site-header__brand">
+          <div class="site-header__brand-text">
+            <div class="site-header__title">al Maha Petroleum Products Marketing Company</div>
+            <div class="site-header__subtitle">Bill of Lading Automation</div>
+          </div>
+        </div>
+        <div class="site-header__actions">
+          <div class="site-header__utilities">
+            <div class="profile-menu" id="profile-menu" hidden>
+              <button
+                type="button"
+                class="profile-menu__trigger header-icon-btn"
+                id="profile-menu-trigger"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="profile-menu-dropdown"
+                aria-label="User Account"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" />
+                </svg>
+              </button>
+              <div class="profile-menu__dropdown" id="profile-menu-dropdown" role="menu" hidden>
+                <div class="profile-menu__user" id="im-user"></div>
+                <a
+                  class="profile-menu__item profile-menu__item--link"
+                  id="profile-link-portal-settings"
+                  href="/admin/app-configuration/"
+                  role="menuitem"
+                  hidden
+                >App Configuration</a>
+                <a
+                  class="profile-menu__item profile-menu__item--link"
+                  id="profile-link-admin-section"
+                  href="/admin/users/"
+                  role="menuitem"
+                  hidden
+                >Administration</a>
+                <button type="button" class="profile-menu__item" id="btn-logout" role="menuitem">Log Out</button>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="theme-toggle"
+              id="theme-toggle"
+              aria-label="Toggle Theme"
+              title="Toggle Theme"
+            >
+              <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+                </svg>
+              </span>
+              <span class="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 14.5A8.5 8.5 0 0 1 9.5 3 7 7 0 1 0 21 14.5z" />
+                </svg>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <nav class="site-header__nav" id="site-header-nav" aria-label="Admin" hidden>
+      <div class="site-header__nav-track">
+        <span class="site-header__nav-slider" id="site-header-nav-slider" aria-hidden="true"></span>
+        <a class="site-header__nav-link" id="link-admin" href="/admin/users/" hidden>Users</a>
+        <a class="site-header__nav-link" id="link-bols" href="/admin/documents/" hidden>Bills of Lading</a>
+        <a class="site-header__nav-link" id="link-sales" href="/admin/sales/" data-also-current="/admin/sales" hidden>Daily Sales</a>
+        <a class="site-header__nav-link" id="link-app-config" href="/admin/app-configuration/" data-also-current="/admin/products,/admin/fuel-stations" hidden>App Configuration</a>
+      </div>
+    </nav>
+
+    <main class="container" id="im-main" hidden>
+      <div class="page-heading">
+        <h1>Bill of Lading</h1>
+        <p>Upload and manage bill of lading documents. Coming soon.</p>
+      </div>
+      <p class="admin-empty">No documents yet.</p>
+    </main>
+  </body>
+</html>

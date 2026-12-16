@@ -1,0 +1,420 @@
+@model EntryFormModel
+@{
+    var v = Model.View;
+    var dateIso = Fmt.Iso(v.Date);
+    // This Month view is commented out below.
+    // var reported = v.History.Count(h => h.Status.State is ReportState.OnTime or ReportState.Late);
+    var selected = v.Chips.FirstOrDefault(c => c.Selected) ?? v.Chips[^1];
+
+    var openDays = v.Chips.Where(c => c.CanEdit).ToList();
+    var olderDays = v.Chips.Where(c => !c.CanEdit).ToList();
+
+    var stationCode = Uri.EscapeDataString(v.Station.Code);
+    string DayHref(DateChip c) => $"?code={stationCode}&date={Fmt.Iso(c.Date)}";
+    /* ---------- copy for the selected day (A2: big job card on desktop, compact card on phones) ---------- */
+    var dayLong = Fmt.FullDate(selected.Date);       // "Monday 14 Dec"
+    var weekday = Fmt.Weekday(selected.Date);        // "Monday"
+    var dueDay = DateOnly.FromDateTime(selected.DueAt.DateTime);
+    var dueTimeText = Fmt.Clock(selected.DueAt);     // "12:00"
+    var dueText = dueDay == v.Today ? $"today at {dueTimeText}"
+        : dueDay == v.Today.AddDays(1) ? $"tomorrow at {dueTimeText}"
+        : $"{Fmt.LongDate(dueDay)} at {dueTimeText}";
+    var timeLeft = v.TimeLeftLabel;                  // e.g. "About 2 hours left"
+    var timeLeftLower = timeLeft?.ToLowerInvariant();
+    var isSaved = selected.State is ReportState.OnTime or ReportState.Late;
+    var isLate = selected.State == ReportState.Late;
+    var isPending = selected.State == ReportState.Pending;
+    var isMissing = selected.State == ReportState.Missing;
+    var dueToday = isPending && dueDay == v.Today;
+    var dueTomorrow = isPending && dueDay == v.Today.AddDays(1);
+    var relPoss = string.IsNullOrEmpty(selected.RelativeLabel) ? "These" : $"{selected.RelativeLabel}’s";
+
+    string tone, selIcon, eyebrow, chipText, title, sub, cta;
+    var canStart = selected.CanEdit;
+
+    if (dueToday)
+    {
+        tone = "is-due"; selIcon = "clock"; eyebrow = "Do this first";
+        chipText = timeLeft ?? $"Due {dueText}";
+        title = $"Enter {dayLong} sales";
+        sub = $"{relPoss} sales are due {dueText}." + (timeLeft != null ? $" You have {timeLeftLower}." : "");
+        cta = $"Start {weekday}’s Report";
+    }
+    else if (dueTomorrow)
+    {
+        tone = "is-open"; selIcon = "calendar"; eyebrow = "Not due yet";
+        chipText = $"Due {dueText}";
+        title = $"Enter {dayLong} sales";
+        sub = $"{(selected.RelativeLabel == "Today" ? "Today’s" : "These")} sales are due tomorrow ({Fmt.LongDate(dueDay)}) at {dueTimeText}. You can enter them early if you are ready.";
+        cta = $"Start {weekday}’s Report";
+    }
+    else if (isPending)
+    {
+        tone = "is-open"; selIcon = "calendar"; eyebrow = dueDay < v.Today ? "Overdue" : "Open now";
+        chipText = dueDay < v.Today ? "Overdue" : $"Due {dueText}";
+        title = $"Enter {dayLong} sales";
+        sub = dueDay < v.Today ? $"These sales were due {dueText}. Enter them as soon as you can." : $"These sales are due {dueText}.";
+        cta = $"Start {weekday}’s Report";
+    }
+    else if (isMissing && selected.CanEdit)
+    {
+        tone = "is-due"; selIcon = "clock"; eyebrow = "Do this first";
+        chipText = "Missing";
+        title = $"Enter {dayLong} sales";
+        sub = $"These sales were due {dueText}. Enter them as soon as you can.";
+        cta = $"Enter {weekday}’s Sales";
+    }
+    else if (selected.CanEdit)
+    {
+        tone = "is-saved"; selIcon = "check"; eyebrow = isLate ? "Saved late" : "Saved on time";
+        chipText = $"Submitted at {selected.SubmittedTime}";
+        title = $"{dayLong} sales are saved";
+        sub = $"Submitted at {selected.SubmittedTime}. You can still change it today.";
+        cta = $"Edit {weekday}’s Sales";
+    }
+    else
+    {
+        tone = "is-locked"; selIcon = "lock"; eyebrow = "View Only";
+        chipText = isSaved && selected.SubmittedTime != null ? $"Submitted at {selected.SubmittedTime}" : "";
+        canStart = false;
+        if (isSaved)
+        {
+            title = $"{dayLong} sales are locked";
+            sub = $"Submitted{(isLate ? " late" : "")} at {selected.SubmittedTime}. Ask your manager if something needs correcting.";
+        }
+        else
+        {
+            title = $"{dayLong} has no sales report";
+            sub = "This day is outside the editing window. Ask your manager if it needs correcting.";
+        }
+        cta = "View Only";
+    }
+
+    // No station chosen yet (several stations): show the generic day, but no station's deadline.
+    var locked = Model.Locked;
+    if (locked)
+    {
+        sub = "Pick a station to see its deadline.";
+        chipText = "";
+    }
+
+    /* ---------- status shown on the small day cards ---------- */
+    string DueTextFor(DateChip c)
+    {
+        var dd = DateOnly.FromDateTime(c.DueAt.DateTime);
+        var t = Fmt.Clock(c.DueAt);
+        return dd == v.Today ? $"Due today at {t}"
+            : dd == v.Today.AddDays(1) ? $"Due tomorrow at {t}"
+            : dd < v.Today ? $"Was due {Fmt.LongDate(dd)}"
+            : $"Due {Fmt.LongDate(dd)}";
+    }
+    // Before a station is chosen, the day cards show only each day's deadline, not a station's status.
+    string CardStatus(DateChip c) => Model.Locked ? DueTextFor(c) : c.State switch
+    {
+        ReportState.OnTime => "On time",
+        ReportState.Late => "Late",
+        ReportState.Missing => "Missing",
+        _ => DueTextFor(c)
+    };
+    string CardIcon(ReportState state) => state == ReportState.OnTime ? "check" : state == ReportState.Pending ? "clock" : "clock";
+
+    var totalDefault = v.Entry != null ? "Saved" : $"Not reported yet · {(selected.State == ReportState.Missing ? "Missing" : DueTextFor(selected))}";
+    var submissionTone = v.SubmittedLabel == "Late" ? "is-late" : "is-ok";
+
+    /* ---------- static inline icons ---------- */
+    const string svgOpen = "<svg class=\"d-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">";
+    var icoClock = svgOpen + "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/></svg>";
+    var icoCalendar = svgOpen + "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M16 3v4M8 3v4M3 10h18\"/></svg>";
+    var icoCheck = svgOpen + "<path d=\"M20 6 9 17l-5-5\"/></svg>";
+    var icoLock = svgOpen + "<rect x=\"5\" y=\"11\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 11V7a4 4 0 0 1 8 0v4\"/></svg>";
+    var icoInfo = svgOpen + "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5M12 8h.01\"/></svg>";
+    var icoChevron = svgOpen + "<path d=\"m6 9 6 6 6-6\"/></svg>";
+    string Ico(string name) => name switch
+    {
+        "clock" => icoClock,
+        "calendar" => icoCalendar,
+        "check" => icoCheck,
+        "lock" => icoLock,
+        _ => icoInfo
+    };
+}
+<div class="panel day-panel" data-day-panel data-mobile-view="report">
+    <div class="day-head">
+        @if (Model.Stations is { Count: > 1 } stations)
+        {
+            <div class="station-switch@(locked ? " is-required" : "")" data-station-switch
+                 data-current="@(locked ? "" : v.Station.Code)" data-signin="@Model.SignInId">
+                <span class="station-switch__label" id="station-switch-label">Station</span>
+                <details class="station-switch__details">
+                    <summary class="station-switch__button" aria-labelledby="station-switch-label station-switch-current"
+                             aria-describedby="@(locked ? "station-switch-hint" : null)">
+                        @if (locked)
+                        {
+                            <h2 class="day-station station-switch__placeholder" id="station-switch-current">Select a station</h2>
+                        }
+                        else
+                        {
+                            <h2 class="day-station" id="station-switch-current"><span class="pill">@v.Station.Code</span> - @v.Station.Name</h2>
+                        }
+                        <svg class="station-switch__chevron" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                    </summary>
+                    <div class="station-switch__panel">
+                        <input class="form-control station-switch__search" type="text" role="combobox"
+                               aria-label="Search stations" aria-expanded="true" aria-autocomplete="list"
+                               aria-controls="station-switch-list" placeholder="Search station name or number"
+                               autocomplete="off" hidden data-station-search />
+                        <ul class="station-switch__list" id="station-switch-list" role="listbox" aria-label="Your stations">
+                            @foreach (var s in stations)
+                            {
+                                var on = !locked && s.Code == v.Station.Code;
+                                var tagCss = s.Tag switch { "Saved" => "is-saved", "Due" => "is-due", _ => "is-later" };
+                                <li class="station-switch__option" role="option" id="station-opt-@s.Code" aria-selected="@(on ? "true" : "false")"
+                                    data-href="/Station?code=@Uri.EscapeDataString(s.Code)" data-search="@($"{s.Code} {s.Name}".ToLowerInvariant())">
+                                    <a href="/Station?code=@Uri.EscapeDataString(s.Code)" tabindex="-1">
+                                        <span class="station-switch__name"><b>@s.Code</b> - @s.Name</span>
+                                        <span class="station-switch__tag @tagCss">@s.Tag</span>
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                        <p class="station-switch__empty" role="status" hidden data-station-empty>No stations match</p>
+                    </div>
+                </details>
+                @if (locked)
+                {
+                    <p class="station-switch__hint" id="station-switch-hint">Choose a station to start your report.</p>
+                }
+            </div>
+        }
+        else
+        {
+            <div>
+                <h2 class="day-station"><span class="pill">@v.Station.Code</span> - @v.Station.Name</h2>
+            </div>
+        }
+        <span class="day-today">@Html.Raw(icoCalendar) Today is <b>@Fmt.FullDate(v.Today)</b></span>
+    </div>
+
+    @* Until a station is chosen, everything below the switcher is shown greyed out and cannot be used (inert). *@
+    <div class="day-body@(locked ? " is-station-locked" : "")" inert="@locked">
+    <div class="day-toggle" role="tablist" aria-label="Choose a view">
+        <button type="button" role="tab" data-day-view="report" aria-selected="true" aria-controls="dayReport">Report</button>
+        <button type="button" role="tab" data-day-view="open" aria-selected="false" aria-controls="dayOpen">Open For Editing</button>
+    </div>
+
+    <div class="day-report" id="dayReport">
+        <div class="day-focus--desktop @tone">
+            <span class="day-focus-icon">@Html.Raw(Ico(selIcon))</span>
+            <div class="day-focus-copy">
+                <div class="day-eyebrow">@eyebrow</div>
+                <div class="day-focus-title">@title</div>
+                <div class="day-focus-sub">@sub</div>
+            </div>
+            <div class="day-focus-action">
+                @if (canStart)
+                {
+                    <a class="day-cta" href="#sec-entry" data-start-entry>@cta</a>
+                }
+                else
+                {
+                    <span class="day-cta is-disabled" aria-disabled="true">@cta</span>
+                }
+            </div>
+        </div>
+
+        <div class="day-focus-mobile @tone">
+            <div class="day-mobile-top">
+                <span class="day-mobile-flag">@Html.Raw(Ico(selIcon)) @eyebrow</span>
+                @if (locked)
+                {
+                    <span class="day-mobile-chip is-empty" aria-hidden="true"></span>
+                }
+                else if (!string.IsNullOrEmpty(chipText))
+                {
+                    <span class="day-mobile-chip">@chipText</span>
+                }
+            </div>
+            <div class="day-mobile-main">
+                <span class="day-datebox" aria-hidden="true"><small>@Fmt.DayShort(selected.Date)</small><b>@selected.Date.Day</b><small>@Fmt.MonthShort(selected.Date)</small></span>
+                <div class="day-mobile-copy">
+                    <div class="day-mobile-title">@title</div>
+                    <div class="day-mobile-sub">@sub</div>
+                </div>
+            </div>
+            @if (canStart)
+            {
+                <a class="day-cta" href="#sec-entry" data-start-entry>@cta</a>
+            }
+            else
+            {
+                <span class="day-cta is-disabled" aria-disabled="true">@cta</span>
+            }
+        </div>
+
+    </div>
+
+    <div class="day-open" id="dayOpen">
+        <div class="day-open-head">
+            <div>
+                <h3>Open For Editing</h3>
+                <p><span class="day-hint-desktop">Choose a day to enter or fix its sales.</span><span class="day-hint-mobile">Tap a day to open its report.</span></p>
+            </div>
+        </div>
+        @if (openDays.Count > 0)
+        {
+            <div class="day-grid">
+                @foreach (var c in openDays)
+                {
+                    var current = c.Selected ? "date" : null;
+                    <a class="day-card@(c.Selected ? " is-selected" : "")" href="@DayHref(c)" aria-current="@current">
+                        <span class="day-card-top">
+                            <span class="day-card-dow">@Fmt.DayShort(c.Date)</span>
+                            @if (!string.IsNullOrEmpty(c.RelativeLabel))
+                            {
+                                <span class="day-card-rel">@c.RelativeLabel</span>
+                            }
+                        </span>
+                        <span class="day-card-date"><b>@c.Date.Day</b><small>@Fmt.MonthShort(c.Date)</small></span>
+                        <span class="day-card-status @c.Css">@Html.Raw(Ico(CardIcon(c.State)))<span>@CardStatus(c)</span></span>
+                    </a>
+                }
+            </div>
+        }
+        @if (olderDays.Count > 0)
+        {
+            var olderLabelClosed = $"Show {olderDays.Count} older {(olderDays.Count == 1 ? "day" : "days")} · view only";
+            // If the selected day is view-only, open the drawer so the supervisor can see where they are.
+            var olderExpanded = !selected.CanEdit;
+            <button type="button" class="day-older-toggle" data-older-toggle aria-expanded="@(olderExpanded ? "true" : "false")" aria-controls="dayOlderGrid" data-label-closed="@olderLabelClosed" data-label-open="Hide older days">
+                @Html.Raw(icoLock) <span data-older-label>@(olderExpanded ? "Hide older days" : olderLabelClosed)</span> @Html.Raw(icoChevron)
+            </button>
+            <div class="day-grid day-grid--older@(olderDays.Count == 4 ? " day-grid--four" : "")" id="dayOlderGrid" data-older-grid hidden="@(!olderExpanded)">
+                @foreach (var c in olderDays)
+                {
+                    var current = c.Selected ? "date" : null;
+                    <a class="day-card is-locked@(c.Selected ? " is-selected" : "")" href="@DayHref(c)" aria-current="@current">
+                        <span class="day-card-top">
+                            <span class="day-card-dow">@Fmt.DayShort(c.Date)</span>
+                            <span class="day-card-lock">@Html.Raw(icoLock)</span>
+                        </span>
+                        <span class="day-card-date"><b>@c.Date.Day</b><small>@Fmt.MonthShort(c.Date)</small></span>
+                        <span class="day-card-status @c.Css">@Html.Raw(Ico(CardIcon(c.State)))<span>@CardStatus(c)</span></span>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+
+    @* Due-date note commented out with the This Month view.
+    <div class="day-rule">
+        @Html.Raw(icoInfo)
+        <div><b>Sales are due by @v.DeadlineTime the next day.</b> You can still change @(v.EditWindow).@(olderDays.Count > 0 ? " Days outside that window are view only." : "")</div>
+    </div>
+    *@
+    </div>
+</div>
+
+@* This Month view is commented out. The segmented control is hidden too because Sales Entry is the only panel left.
+<nav class="sv-seg" aria-label="Section">
+    <a href="#sec-entry" class="sv-tab on" data-tab="entry" aria-current="page">Sales Entry</a>
+    <a href="#sec-month" class="sv-tab" data-tab="month">This Month <span class="sv-count">@reported</span></a>
+</nav>
+*@
+
+<section id="sec-entry" data-panel="entry" class="@(locked ? "is-station-locked" : null)" inert="@locked">
+<form method="post" id="entryForm" data-has-entry="@(v.Entry != null ? "1" : "0")">
+    <input type="hidden" name="code" value="@v.Station.Code">
+    <input type="hidden" name="date" value="@dateIso">
+    <div class="prods">
+        @for (var p = 0; p < Products.All.Count; p++)
+        {
+            var prod = Products.All[p];
+            <div class="prod">
+                <h3>@prod.Name</h3>
+                <div class="g">
+                    @for (var c = 0; c < 3; c++)
+                    {
+                        var id = $"in_{prod.Key}_{c}";
+                        var val = v.Value(p, c);
+                        var shown = val == 0 ? "" : val.ToString();
+                        <div>
+                            <label for="@id">@Products.Columns[c]</label>
+                            <input id="@id" name="V[@(p * 3 + c)]" data-p="@prod.Key" data-col="@Products.Columns[c]" data-saved="@shown" value="@shown" inputmode="numeric" pattern="[0-9]*" placeholder="0" disabled="@(!v.CanEdit)">
+                        </div>
+                    }
+                </div>
+                <div class="tot"><span>Total Sales</span><span data-tot="@prod.Key">@Fmt.Litres(v.ProductTotal(p)) L</span></div>
+            </div>
+        }
+    </div>
+    @* The closed-for-editing notice already shows above, in the day banner, so it is not repeated here. *@
+    <partial name="_Msg" model="(Model.Message ?? (v.CanEdit ? v.Note : null), Model.Message != null ? Model.MessageIsError : v.NoteIsError)" />
+    <div class="total-card@(v.Entry == null ? " empty" : "")" id="totalCard">
+        <div class="tc-head">
+            <div class="tc-total-block">
+                <div class="note">Total all products</div>
+                <div class="tc-total"><span class="grand" id="grand">@Fmt.Litres(v.Total) L</span> <span class="tc-sub" data-saved-all></span></div>
+            </div>
+            <div class="tc-status">
+                @if (v.Entry != null)
+                {
+                    <div class="tc-status-saved" data-status="saved">
+                        <div class="tc-pill-row">
+                            <span class="tc-pill tc-pill-saved"><svg class="d-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Saved</span>
+                            <span class="tc-punct @submissionTone">@v.SubmittedLabel</span>
+                        </div>
+                        <div class="tc-meta">@v.SubmittedMeta</div>
+                        @if (v.LastEditedMeta != null)
+                        {
+                            <div class="tc-meta">@v.LastEditedMeta</div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="tc-status-default" data-status="default">
+                        <span class="tc-pill">@totalDefault</span>
+                    </div>
+                }
+                <div class="tc-status-editing hide" data-status="editing">
+                    <div class="tc-pill-row">
+                        <span class="tc-pill tc-pill-unsaved"><span class="tc-dot" aria-hidden="true"></span>Unsaved changes</span>
+                    </div>
+                    <div class="tc-meta" data-edit-meta data-saved-meta="@v.LastSavedMeta" data-new-meta="Not saved yet">@(v.LastSavedMeta ?? "Not saved yet")</div>
+                </div>
+            </div>
+        </div>
+        <div class="split" data-split></div>
+        <div class="split-legend" data-legend></div>
+        <div class="note tc-hint" data-empty-hint>Enter the litres for each product to see the total and any changes.</div>
+        <div class="changes hide" data-dirty aria-live="polite">
+            <div class="changes-head" data-changes-head></div>
+            <div data-changes></div>
+        </div>
+        <div class="total-actions">
+            <button type="button" class="ghost" id="discardBtn" disabled>@(v.Entry != null ? "Discard" : "Clear")</button>
+            <button class="pri" type="submit" id="saveBtn" data-label="@v.SubmitLabel" disabled="@(!v.CanEdit)">@v.SubmitLabel</button>
+        </div>
+    </div>
+</form>
+</section>
+
+@* This Month view is commented out.
+<section id="sec-month" data-panel="month">
+<div class="scroll">
+    <table class="stack">
+        <thead><tr><th>Date</th><th>Status</th><th class="n">Total litres</th></tr></thead>
+        <tbody>
+            @foreach (var h in v.History)
+            {
+                <tr>
+                    <td data-l="Date">@Fmt.LongDate(h.Date)</td>
+                    <td data-l="Status"><span class="tag @h.Status.Css">@h.Status.Label</span></td>
+                    <td data-l="Total litres" class="n">@(h.Total is { } t ? Fmt.Litres(t) : "")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+</section>
+*@

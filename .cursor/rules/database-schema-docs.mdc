@@ -1,0 +1,31 @@
+---
+description: Keep Database_Schema.md in sync whenever the database schema changes
+alwaysApply: true
+---
+
+# Database Schema Docs
+
+Whenever the database schema changes, update [`Database_Schema.md`](Database_Schema.md) in the **same change**. Do not leave the doc stale.
+
+## What counts as a schema change
+
+- New, removed, or renamed tables or columns
+- Type, nullability, default, PK, FK, index, or unique-constraint changes
+- Relationship or delete-behavior changes
+- Seed, table-count, or overview claims that would become false
+
+Typical files that imply a schema change:
+
+- [`src/Portal.Domain/Entities/`](src/Portal.Domain/Entities/)
+- [`src/Portal.Infrastructure/Data/PortalDbContext.cs`](src/Portal.Infrastructure/Data/PortalDbContext.cs)
+- Provider migrations under `src/Portal.Infrastructure.Migrations.*`
+- Runtime DDL such as [`PortalSettingsGradientSchemaUpgrader.cs`](src/Portal.Infrastructure/Data/PortalSettingsGradientSchemaUpgrader.cs)
+
+## What to update in the doc
+
+- Overview table count and storage claims
+- Mermaid diagrams
+- Relationships table
+- The matching table-reference section
+
+Completing a schema change without updating `Database_Schema.md` is incomplete.

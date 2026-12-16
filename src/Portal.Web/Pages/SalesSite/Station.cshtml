@@ -1,0 +1,7 @@
+@page
+@model StationModel
+@{
+    ViewData["Mode"] = "station";
+    ViewData["Sub"] = Model.View!.Station.Code + " · " + Model.View.Station.Name;
+}
+<partial name="_EntryForm" model="new EntryFormModel(Model.View!, Model.Message, Model.MessageIsError, Model.Stations, Model.Locked, Model.SignInId)" />

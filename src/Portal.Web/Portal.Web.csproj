@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Portal.Application\Portal.Application.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure\Portal.Infrastructure.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure.Migrations.MySql\Portal.Infrastructure.Migrations.MySql.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure.Migrations.Postgres\Portal.Infrastructure.Migrations.Postgres.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure.Migrations.Sqlite\Portal.Infrastructure.Migrations.Sqlite.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure.Migrations.SqlServer\Portal.Infrastructure.Migrations.SqlServer.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DotNetEnv" Version="3.2.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\deploy\web.config" Link="web.config" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="appsettings.*.example.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <Target Name="CopyAppsettingsIfMissing" BeforeTargets="Build">
+    <Copy SourceFiles="appsettings.Development.example.json"
+          DestinationFiles="appsettings.Development.json"
+          Condition="Exists('appsettings.Development.example.json') AND !Exists('appsettings.Development.json')" />
+    <Copy SourceFiles="appsettings.Production.example.json"
+          DestinationFiles="appsettings.Production.json"
+          Condition="Exists('appsettings.Production.example.json') AND !Exists('appsettings.Production.json')" />
+  </Target>
+
+</Project>

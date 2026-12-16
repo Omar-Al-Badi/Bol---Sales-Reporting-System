@@ -1,0 +1,40 @@
+---
+description: Non-circle, non-pill buttons use 8px corner radius (--btn-radius)
+globs: **/*.{css,html,js}
+alwaysApply: false
+---
+
+# Button Corner Radius
+
+Rectangular and rounded-square buttons use **8px**, matching `#btn-login`. Do not use `--border-radius` (12px) on buttons.
+
+## Token
+
+```css
+--btn-radius: 8px; /* buttons */
+--border-radius: 12px; /* cards, panels, logos — not buttons */
+```
+
+## Apply `--btn-radius` when
+
+- Adding or restyling `.btn`, `.btn-sm`, `.btn-header`, `.btn-icon-square`, tabs, close buttons, menu items, list-row buttons, pagination/nav squares
+- Creating a new `<button>` or `a.btn` that is a rectangle or rounded square
+
+```css
+/* BAD */
+.btn { border-radius: var(--border-radius); }
+.save-btn { border-radius: 12px; }
+
+/* GOOD */
+.btn { border-radius: var(--btn-radius); }
+.save-btn { border-radius: var(--btn-radius); }
+```
+
+## Keep fully round (do not flatten)
+
+- **Circles:** equal width and height with `999px` or `50%` — `.theme-toggle`, `.header-icon-btn`, preview expand/close, station-picker chevron triggers
+- **Pills:** segmented controls — header nav, portal-settings tabs, list/grid view toggle (track, slider, and options stay `999px`)
+
+## Out of scope
+
+Inputs, cards, badges, chips, checkboxes, switches, and other non-button surfaces.

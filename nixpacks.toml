@@ -1,0 +1,23 @@
+# No providers line: Nixpacks detects the C# provider from the *.csproj under src/.
+# Naming it here fails on Coolify's Nixpacks ("Provider csharp not found"), and the provider's
+# own name is "c#", not "csharp" or "dotnet".
+
+[phases.setup]
+# Nixpacks' default nixpkgs archive only ships an older .NET SDK than global.json (8.0.400).
+# This archive provides dotnet-sdk_8 = 8.0.404.
+nixpkgsArchive = 'aa319c6f1e150efc6c21326979d40088c28564a1'
+
+[phases.install]
+# Portal.slnx is at the repo root but the project is under src/, so restore it explicitly.
+cmds = ['dotnet restore src/Portal.Web/Portal.Web.csproj']
+
+[phases.build]
+cmds = ['dotnet publish src/Portal.Web/Portal.Web.csproj --no-restore -c Release -o out']
+
+[start]
+cmd = 'cd out && dotnet Portal.Web.dll'
+
+[variables]
+ASPNETCORE_ENVIRONMENT = 'Production'
+# Overrides the C# provider default (http://0.0.0.0:3000). Must match Coolify's Ports Exposes.
+ASPNETCORE_URLS = 'http://0.0.0.0:3000'
