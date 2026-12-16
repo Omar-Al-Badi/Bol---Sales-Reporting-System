@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Portal.Infrastructure.Services;
 
-public sealed class RoleCatalogService(PortalDbContext db) : IRoleCatalogService
+public sealed class RoleCatalogService(DirectoryDbContext db) : IRoleCatalogService
 {
     private IReadOnlyList<RoleDto>? _listCache;
     private Dictionary<string, RoleDto>? _bySlugCache;
@@ -46,9 +46,9 @@ public sealed class RoleCatalogService(PortalDbContext db) : IRoleCatalogService
                     {
                         RoleId = role.Id,
                         FeatureKey = feature.Key,
-                        CanRead = feature.HasRead && flags.Read,
-                        CanWrite = feature.HasWrite && flags.Write,
-                        CanExecute = feature.HasExecute && flags.Execute
+                        CanRead = feature.HasRead && flags?.Read == true,
+                        CanWrite = feature.HasWrite && flags?.Write == true,
+                        CanExecute = feature.HasExecute && flags?.Execute == true
                     });
                 }
                 await db.SaveChangesAsync(ct);
@@ -366,9 +366,9 @@ public sealed class RoleCatalogService(PortalDbContext db) : IRoleCatalogService
             {
                 RoleId = roleId,
                 FeatureKey = feature.Key,
-                CanRead = flags.Read,
-                CanWrite = flags.Write,
-                CanExecute = flags.Execute
+                CanRead = flags?.Read == true,
+                CanWrite = flags?.Write == true,
+                CanExecute = flags?.Execute == true
             });
         }
     }
@@ -471,15 +471,15 @@ public sealed class RoleCatalogService(PortalDbContext db) : IRoleCatalogService
             foreach (var feature in PortalFeatures.Catalog)
             {
                 if (feature.SuperadminConfigurable || role.Keys.Contains(feature.Key)) continue;
-                FeatureAccessDto flags = default!;
+                FeatureAccessDto? flags = null;
                 var seeded = seeds.TryGetValue(role.Slug, out var perms) && perms.TryGetValue(feature.Key, out flags);
                 db.RolePermissions.Add(new RolePermission
                 {
                     RoleId = role.Id,
                     FeatureKey = feature.Key,
-                    CanRead = seeded && feature.HasRead && flags.Read,
-                    CanWrite = seeded && feature.HasWrite && flags.Write,
-                    CanExecute = seeded && feature.HasExecute && flags.Execute
+                    CanRead = seeded && feature.HasRead && flags?.Read == true,
+                    CanWrite = seeded && feature.HasWrite && flags?.Write == true,
+                    CanExecute = seeded && feature.HasExecute && flags?.Execute == true
                 });
                 added = true;
             }

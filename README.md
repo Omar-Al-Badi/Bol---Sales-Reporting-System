@@ -1,10 +1,23 @@
 # al Maha NSS and BoL Portal (.NET)
 
-One ASP.NET Core app with three sites, chosen by hostname:
+Three ASP.NET Core apps, each a separate process with its own database:
 
-- **Admin dashboard**: users, Bills of Lading, Daily Sales (Reporting Status, Monthly Report with Excel export, corrections, Settings) and App Configuration.
-- **BoL supervisor site**: phone-code sign-in and Bill of Lading upload.
-- **Daily Sales supervisor site**: phone-code sign-in and the daily fuel sales form for the supervisor's stations.
+| App | Project | Dev address | Database | What it does |
+|-----|---------|-------------|----------|--------------|
+| **Admin** | `src/Admin.Web` | `http://localhost:5280` | Admin (`admin_dev.db`) | Staff: users, roles, fuel stations, Bills of Lading, Daily Sales (Reporting Status, Monthly Report with Excel export, corrections, Settings) and App Configuration |
+| **BoL** | `src/Bol.Web` | `http://localhost:5281` | BoL (`bol_dev.db`) | Supervisors: phone-code sign-in and Bill of Lading upload |
+| **Daily Sales** | `src/Sales.Web` | `http://localhost:5282` | Sales (`sales_dev.db`) | Supervisors: phone-code sign-in and the daily fuel sales form |
+
+### How the apps share data
+
+- **Admin's database is the directory**: users and supervisor phones, roles and permissions, fuel stations and who supervises them, products, App Configuration (branding, SMS, email) and the Daily Sales settings. Only Admin writes it.
+- **BoL and Daily Sales read the directory** from Admin's database every 60 seconds and keep the last copy in their own database (password hashes are not copied). If Admin or its database is down, they keep signing supervisors in, taking uploads and sales, and sending SMS and email from that copy, including after a restart. They never call the Admin app.
+- **Admin reads the BoL and Sales databases** for the Bills of Lading screen, Reporting Status, the Monthly Report and the Excel export, and writes there only for staff corrections (crop fixes, sales corrections). So Admin can be changed and restarted at any time without stopping uploads or daily reporting.
+- **One key ring** (`data/keys`, or `DataProtection:KeysPath`) is shared by all three apps: it decrypts the stored SMS and email passwords and signs the app-switcher links. Only Admin creates keys.
+- **Shared folders**: Admin opens the bill files BoL saves, so both point `DataStorage:DocumentsPath` at the same folder.
+- **Schema changes**: the directory tables exist in all three databases. A change to them goes in all three (`scripts/regenerate-migrations.sh Admin|Bol|Sales <Name>`), and never renames or drops a column in one step, because BoL and Sales may run an older version for a while.
+
+The shared code is in `src/Portal.Web.Common` (sign-in, branding, theme, the supervisor header menu, health checks and the shared static files).
 
 ## Requirements
 
@@ -16,23 +29,27 @@ One ASP.NET Core app with three sites, chosen by hostname:
 ### Visual Studio
 
 1. Open `Portal.slnx` (not an individual `.csproj`).
-2. **Portal.Web** is the default startup project. If F5 still targets a class library, right-click **Portal.Web** → **Set as Startup Project**.
-3. Press **F5** — the app opens at `http://localhost:5280` (or the port in the console).
+2. Right-click the solution → **Configure Startup Projects** → **Multiple startup projects**, and start **Admin.Web**, **Bol.Web** and **Sales.Web**.
+3. Press **F5**. Admin opens at `http://localhost:5280`, BoL at `http://localhost:5281`, Daily Sales at `http://localhost:5282`.
 
 ### Command line
 
 ```bash
 dotnet restore
-dotnet run --project src/Portal.Web
+dotnet run --project src/Admin.Web    # first: creates the Admin database and the key ring
+dotnet run --project src/Bol.Web      # in a second terminal
+dotnet run --project src/Sales.Web    # in a third terminal
 ```
 
-The first build copies [`appsettings.Development.example.json`](src/Portal.Web/appsettings.Development.example.json) to a local `appsettings.Development.json` if that file is missing. The local file is gitignored. The example has **empty passwords** — set `App:SuperadminPassword` (or `SUPERADMIN_PASSWORD`) before the first run, or leave both superadmin username and password empty to use the bootstrap API. For SqlServer / MySql / Postgres, also set the provider password (see [`Containerized_DB_Setup.md`](Containerized_DB_Setup.md)). Startup exits with a clear error if those required fields are still blank.
+In development all three use the repository's `data/` folder (`Database:DataDirectory` is `../../data`): `admin_dev.db`, `bol_dev.db`, `sales_dev.db`, `keys/`, and `bol/documents` for the bill files. Start Admin first on a new checkout; BoL and Daily Sales wait for its database only on their very first start.
 
-Open `http://localhost:5280` (or the port shown in the console).
+Each app's first build copies its `appsettings.Development.example.json` (for example [Admin's](src/Admin.Web/appsettings.Development.example.json)) to a local `appsettings.Development.json` if that file is missing. The local file is gitignored. The example has **empty passwords** — set `App:SuperadminPassword` (or `SUPERADMIN_PASSWORD`) before the first run, or leave both superadmin username and password empty to use the bootstrap API. For SqlServer / MySql / Postgres, also set the provider password (see [`Containerized_DB_Setup.md`](Containerized_DB_Setup.md)). Startup exits with a clear error if those required fields are still blank.
+
+Open `http://localhost:5280` for Admin. Supervisors sign in on the BoL and Daily Sales addresses.
 
 ### Database provider (development)
 
-In development, pick the database via `Database:Provider` in local `appsettings.Development.json` (created from the [example](src/Portal.Web/appsettings.Development.example.json)), or use a launch profile:
+In development, pick the database via `Database:Provider` in local `appsettings.Development.json` (created from the [example](src/Admin.Web/appsettings.Development.example.json)), or use a launch profile:
 
 | Launch profile | Provider |
 |----------------|----------|
@@ -45,12 +62,12 @@ In development, pick the database via `Database:Provider` in local `appsettings.
 HTTP profiles listen on `http://localhost:5280`. HTTPS profiles also listen on `https://localhost:7280` (Kestrel TLS; the database connection is unchanged).
 
 ```bash
-dotnet run --project src/Portal.Web --launch-profile "http (Postgres)"
+dotnet run --project src/Admin.Web --launch-profile "http (Postgres)"
 ```
 
 Override with environment variable: `DATABASE_PROVIDER=SqlServer`.
 
-Plain `dotnet run --project src/Portal.Web` (without `--launch-profile`) uses the **first** launch profile in `launchSettings.json` (`http`), which does **not** set `DATABASE_PROVIDER`, so `Database:Provider` in local `appsettings.Development.json` is used. Named profiles such as `http (Sqlite)` set `DATABASE_PROVIDER` explicitly and override appsettings.
+Plain `dotnet run --project src/Admin.Web` (without `--launch-profile`) uses the **first** launch profile in `launchSettings.json` (`http`), which does **not** set `DATABASE_PROVIDER`, so `Database:Provider` in local `appsettings.Development.json` is used. Named profiles such as `http (Sqlite)` set `DATABASE_PROVIDER` explicitly and override appsettings.
 
 Connection settings for container databases are in local `appsettings.Development.json` under `Database:SqlServer`, `Database:MySql`, and `Database:Postgres`. See [`containerized_db_setup.md`](containerized_db_setup.md) for Docker setup.
 
@@ -69,7 +86,7 @@ Each provider uses its own history table (for example `__EFMigrationsHistory_Sql
 
 ### Deployment mode and database names
 
-`App:DeploymentMode` is `dev` or `prod`. Committed [`appsettings.json`](src/Portal.Web/appsettings.json) defaults to `dev`. Prod is an explicit opt-in via local `appsettings.Production.json` (copy [`appsettings.Production.example.json`](src/Portal.Web/appsettings.Production.example.json)) or `DEPLOYMENT_MODE=prod`. Config values under `Database:SqlServer`, `Database:MySql`, and `Database:Postgres` are **base** catalog names. When mode is `dev`, the app appends `_dev` at runtime; prod uses the base name unchanged.
+`App:DeploymentMode` is `dev` or `prod`. Committed [`appsettings.json`](src/Admin.Web/appsettings.json) defaults to `dev`. Prod is an explicit opt-in via local `appsettings.Production.json` (copy [`appsettings.Production.example.json`](src/Admin.Web/appsettings.Production.example.json)) or `DEPLOYMENT_MODE=prod`. Config values under `Database:SqlServer`, `Database:MySql`, and `Database:Postgres` are **base** catalog names. When mode is `dev`, the app appends `_dev` at runtime; prod uses the base name unchanged.
 
 | Provider | Base name (config) | Effective prod | Effective dev |
 |----------|-------------------|----------------|----------------|
@@ -80,7 +97,7 @@ Each provider uses its own history table (for example `__EFMigrationsHistory_Sql
 **Reset database (Development only):** set `"RecreateOnStartup": true` under `Database` in `appsettings.Development.json` and restart once. After a successful recreate, the app writes the flag back to `false` so later restarts keep the data. Or use a one-shot env var:
 
 ```bash
-DATABASE_RECREATE_ON_STARTUP=true dotnet run --project src/Portal.Web --launch-profile "http (Sqlite)"
+DATABASE_RECREATE_ON_STARTUP=true dotnet run --project src/Admin.Web --launch-profile "http (Sqlite)"
 ```
 
 This wipes all data in the connected database. It is blocked outside the Development environment.
@@ -123,7 +140,7 @@ Responses: **201** on success, **403** if the token is missing or wrong, **409**
 
 Layered like a typical ASP.NET Core app: committed `appsettings.json` → committed `appsettings.*.example.json` skeletons (copied to the real overlay filenames on first build if missing; overlays are gitignored) → local `.env` file → environment variables and command-line arguments win last.
 
-Shared defaults live in committed [`appsettings.json`](src/Portal.Web/appsettings.json). Environment-specific values go in local (gitignored) `appsettings.Development.json` / `appsettings.Production.json`, created from the matching `*.example.json` on first build (passwords in the examples are empty). The app refuses to start if a superadmin username is set without a password, a non-Sqlite provider has a blank password, or `DeploymentMode` is `prod` without `SecretKey`. See [`Appsettings_And_Launch_Profiles.md`](Appsettings_And_Launch_Profiles.md). User roles and what each role can do are in [`Roles_And_Permissions.md`](Roles_And_Permissions.md).
+Shared defaults live in committed [`appsettings.json`](src/Admin.Web/appsettings.json). Environment-specific values go in local (gitignored) `appsettings.Development.json` / `appsettings.Production.json`, created from the matching `*.example.json` on first build (passwords in the examples are empty). The app refuses to start if a superadmin username is set without a password, a non-Sqlite provider has a blank password, or `DeploymentMode` is `prod` without `SecretKey`. See [`Appsettings_And_Launch_Profiles.md`](Appsettings_And_Launch_Profiles.md). User roles and what each role can do are in [`Roles_And_Permissions.md`](Roles_And_Permissions.md).
 
 ### Local `.env` file
 
@@ -224,8 +241,12 @@ The same values can be given as `DATABASE_*` variables; they override the `Exter
 | `Database` | `External` | `Host`, `Port`, `Database`, `User`, `Password`, `SslMode`, `Encrypt`, `TrustServerCertificate`, used when `IsExternal` is `true` |
 | `Database` | `DataDirectory` | SQLite files and the Data Protection key ring (`data/keys`). Back up `keys` with the database — SMTP/SMS passwords are encrypted with it. |
 | `Database` | `ConnectionString` | Override connection string (optional) |
-| `Sites` | `Bol:Hosts`, `Bol:Url` | Hostnames of the Bill of Lading supervisor site and its full address (dev: `bol-automation.localhost`). Empty: the supervisor pages stay on the admin host |
-| `Sites` | `Sales:Hosts`, `Sales:Url` | Hostnames of the Daily Sales supervisor site and its full address (dev: `nss-sales.localhost`). Empty: no Daily Sales site |
+| `Sites` | `Bol:Url` | Full address of the BoL app (dev: `http://localhost:5281`). Used by the supervisor header menu's Switch App and Admin's supervisor login redirect. Empty: no switching to BoL |
+| `Sites` | `Sales:Url` | Full address of the Daily Sales app (dev: `http://localhost:5282`). Empty: no switching to Daily Sales |
+| `ConnectionStrings` | `Admin` (BoL, Sales) | Connection string of Admin's database. Use a **read-only** login (see below). Dev Sqlite: empty means `{DataDirectory}/admin_dev.db`, opened read-only |
+| `ConnectionStrings` | `Bol`, `Sales` (Admin) | Connection strings of the BoL and Sales databases. Dev Sqlite: empty means `{DataDirectory}/bol_dev.db` and `sales_dev.db` |
+| `Database` | `SqliteName` | The app's own Sqlite file name: `admin`, `bol` or `sales` (`{name}_dev.db` in dev) |
+| `DataProtection` | `KeysPath` | The shared key ring folder. All three apps must use the same folder. Default `{DataDirectory}/keys` |
 | `Sales` | `TimeZone` | Time zone the stations report in (default `Asia/Muscat`); "today" and the deadline follow it |
 | `Sales` | `SeedDemo` | Development only: add two weeks of demo Daily Sales for the existing fuel stations when there are none |
 | `Database` | `RecreateOnStartup` | **Development only** — drop and recreate database on startup (default `false`; not in prod config). After a successful recreate, the flag is written back to `false` in `appsettings.{Environment}.json` |
@@ -247,7 +268,27 @@ For demo recording in dev mode with prod-looking UI, set these UI flags to `fals
 }
 ```
 
+## Deploying three apps
+
+Each app is deployed and restarted on its own, with its own address and its own database. All three need:
+
+- The same `SECRET_KEY` and the same key ring folder (`DataProtection__KeysPath`, a shared volume or network folder). Admin creates the keys; BoL and Daily Sales only read them.
+- Their own `DATABASE_*` settings for their own database (`portal_admin`, `portal_bol`, `portal_sales`, or the names you choose).
+- `Sites__Bol__Url` and `Sites__Sales__Url`, so supervisors can switch between the two supervisor apps.
+
+BoL and Daily Sales also need `ConnectionStrings__Admin`. Give them a **read-only** login on Admin's database, limited to the directory tables (`users` without `password_hash`, `user_roles`, `roles`, `role_permissions`, `platforms`, `platform_operators`, `products`, `portal_settings`, `sales_report_settings`). For example on Postgres:
+
+```sql
+CREATE ROLE portal_reader LOGIN PASSWORD '...';
+GRANT SELECT (id, username, display_name, phone_number, role, created_at) ON users TO portal_reader;
+GRANT SELECT ON user_roles, roles, role_permissions, platforms, platform_operators, products, portal_settings, sales_report_settings TO portal_reader;
+```
+
+Admin needs `ConnectionStrings__Bol` and `ConnectionStrings__Sales` with read and write access (staff corrections), and `DataStorage__DocumentsPath` pointing at BoL's documents folder.
+
 ## Deploy on Coolify
+
+Create one Coolify application per app from the same repository, and set `PORTAL_APP` to `Admin`, `Bol` or `Sales` (build and runtime). Each gets its own variables below.
 
 Coolify builds the app from the repository with Nixpacks ([`nixpacks.toml`](nixpacks.toml)), so no Dockerfile is needed. Set these in the application's **Environment Variables**, marking secrets as secret. The commented, paste-ready list is in [`.env.example`](.env.example).
 
@@ -291,16 +332,22 @@ The HTTP check runs inside the container and needs `curl` or `wget`. Before enab
 2. Publish:
 
    ```powershell
-   .\deploy\publish.ps1 -OutputPath C:\inetpub\Portal
+   .\deploy\publish.ps1 -App Admin -OutputPath C:\inetpub\PortalAdmin
+   .\deploy\publish.ps1 -App Bol -OutputPath C:\inetpub\PortalBol
+   .\deploy\publish.ps1 -App Sales -OutputPath C:\inetpub\PortalSales
    ```
 
-3. Configure IIS (run as Administrator):
+3. Configure one IIS site per app (run as Administrator), each with its own app pool:
 
    ```powershell
-   .\deploy\iis-setup.ps1 -PhysicalPath C:\inetpub\Portal -Port 8080
+   .\deploy\iis-setup.ps1 -SiteName PortalAdmin -AppPoolName PortalAdmin -PhysicalPath C:\inetpub\PortalAdmin -Port 8080
+   .\deploy\iis-setup.ps1 -SiteName PortalBol -AppPoolName PortalBol -PhysicalPath C:\inetpub\PortalBol -Port 8081
+   .\deploy\iis-setup.ps1 -SiteName PortalSales -AppPoolName PortalSales -PhysicalPath C:\inetpub\PortalSales -Port 8082
    ```
 
-4. Opt into prod (`App:DeploymentMode` is `"dev"` in the committed base file). Either copy [`appsettings.Production.example.json`](src/Portal.Web/appsettings.Production.example.json) to `appsettings.Production.json` on the server and fill values, or set `DEPLOYMENT_MODE=prod` plus secrets via IIS **Configuration Editor** or `web.config` `<environmentVariables>`:
+   Point `DataProtection:KeysPath` of all three at one folder that every app pool can read (Admin's pool needs write), and Admin's `DataStorage:DocumentsPath` at BoL's documents folder.
+
+4. Opt into prod (`App:DeploymentMode` is `"dev"` in the committed base file). Either copy [`appsettings.Production.example.json`](src/Admin.Web/appsettings.Production.example.json) to `appsettings.Production.json` on the server and fill values, or set `DEPLOYMENT_MODE=prod` plus secrets via IIS **Configuration Editor** or `web.config` `<environmentVariables>`:
    - `SECRET_KEY`
    - `DATABASE_PROVIDER` (required in prod; the app refuses to start without it, so add it to `web.config` before the next start)
    - `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` (first run only), **or** `SETUP_TOKEN` and use the bootstrap API (see [First-run credentials](#first-run-credentials))
@@ -316,7 +363,10 @@ src/
   Portal.Application/     Auth, validation, DTOs
   Portal.Infrastructure/ EF Core, SMS, SMTP, services
   Portal.Infrastructure.Migrations.*/  Provider-specific EF migrations
-  Portal.Web/             Host, API, wwwroot static UI
+  Portal.Web.Common/      Shared host setup, sign-in, branding, header menu, shared static files
+  Admin.Web/              Admin app: staff pages and APIs, reports and Excel export
+  Bol.Web/                BoL app: supervisor sign-in and bill upload
+  Sales.Web/              Daily Sales app: supervisor sign-in and the sales form
 deploy/
   web.config                    IIS in-process hosting
   publish.ps1                   Publish script

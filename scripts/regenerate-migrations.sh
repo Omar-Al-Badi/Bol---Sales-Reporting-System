@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <MigrationName>" >&2
-  echo "Example: $0 AddShipmentTracking" >&2
+if [[ $# -lt 2 ]]; then
+  echo "Usage: $0 <Admin|Bol|Sales> <MigrationName>" >&2
+  echo "Example: $0 Bol AddShipmentTracking" >&2
   exit 1
 fi
 
-MIGRATION_NAME="$1"
+APP="$1"
+MIGRATION_NAME="$2"
+case "$APP" in
+  Admin) CONTEXT=PortalDbContext ;;
+  Bol) CONTEXT=BolDbContext ;;
+  Sales) CONTEXT=SalesDbContext ;;
+  *) echo "App must be Admin, Bol or Sales" >&2; exit 1 ;;
+esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EF="${ROOT}/.tools/dotnet-ef"
 
@@ -27,7 +34,12 @@ for provider in SqlServer Sqlite MySql Postgres; do
   "$EF" migrations add "$MIGRATION_NAME" \
     --project "$project" \
     --startup-project "$project" \
-    --context PortalDbContext
+    --context "$CONTEXT" \
+    --output-dir "Migrations/${APP}" \
+    --namespace "Portal.Infrastructure.Migrations.${provider}.Migrations.${APP}"
 done
 
-echo "Done. Added '${MIGRATION_NAME}' to all four migration projects."
+echo "Done. Added '${MIGRATION_NAME}' for ${APP} to all four migration projects."
+if [[ "$APP" == "Admin" ]]; then
+  echo "Admin's directory tables are copied into BoL and Sales: add the same change for Bol and Sales too." >&2
+fi

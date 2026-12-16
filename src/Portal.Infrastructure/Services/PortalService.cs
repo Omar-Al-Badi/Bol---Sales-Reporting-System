@@ -15,6 +15,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -36,10 +37,12 @@ public interface IPortalService
     Task<(bool Ok, string? Error)> CheckPhoneOtpAsync(string phone, string otp, CancellationToken ct = default);
     Task<(bool Ok, string? Error)> BootstrapSuperadminAsync(string username, string password, CancellationToken ct = default);
     Task<bool> HasUsersAsync(CancellationToken ct = default);
+    /// <summary>Lists users a page at a time. <paramref name="kind"/> "staff" keeps password-login roles, "supervisors" keeps phone (OTP) roles.</summary>
     Task<PagedUsersResponse> ListUsersAsync(
         int page = 1,
         int pageSize = 0,
         string? search = null,
+        string? kind = null,
         CancellationToken ct = default);
     Task<(UserDto? User, string? Error, int Status)> CreateUserAsync(UserDto actor, JsonElement data, CancellationToken ct = default);
     Task<(UserDto? User, string? Error, int Status)> UpdateUserAsync(UserDto actor, JsonElement data, CancellationToken ct = default);
@@ -100,7 +103,8 @@ public interface IPortalService
 }
 
 public sealed class PortalService(
-    PortalDbContext db,
+    DirectoryDbContext db,
+    IServiceProvider services,
     IPasswordHasher passwordHasher,
     IPortalSecretProtector secretProtector,
     ISmsService smsService,
@@ -113,6 +117,9 @@ public sealed class PortalService(
     ILogger<PortalService> logger) : IPortalService
 {
     private readonly AppOptions _app = appOptions.Value;
+
+    // Bill of Lading documents live in the BoL database: BoL's own, or the one Admin reads.
+    private BolDbContext Bol => services.GetRequiredService<BolDbContext>();
 
     public async Task<UserDto?> GetUserByIdAsync(int id, CancellationToken ct = default)
     {
@@ -255,10 +262,19 @@ public sealed class PortalService(
         int page = 1,
         int pageSize = 0,
         string? search = null,
+        string? kind = null,
         CancellationToken ct = default)
     {
         var (resolvedPage, resolvedPageSize, pageAll) = ResolveAdminListPaging(page, pageSize, AdminListMaxPageSize);
         var query = UsersWithPlatforms();
+        if (string.Equals(kind, "staff", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(kind, "supervisors", StringComparison.OrdinalIgnoreCase))
+        {
+            var otpSlugs = (await roleCatalog.GetOtpSlugsAsync(ct)).ToList();
+            query = string.Equals(kind, "supervisors", StringComparison.OrdinalIgnoreCase)
+                ? query.Where(u => otpSlugs.Contains(u.Role))
+                : query.Where(u => !otpSlugs.Contains(u.Role));
+        }
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim().ToLower();
@@ -298,8 +314,9 @@ public sealed class PortalService(
         var roleSlug = GetString(data, "role");
         var role = await roleCatalog.GetBySlugAsync(roleSlug, ct);
         if (role is null) return (null, "Invalid role", 400);
-        if (!RoleHelpers.CanManageSuperadmin(actor) && role.Slug == PortalConstants.SuperadminRole)
-            return (null, "Unauthorized", 403);
+        // Super Admin accounts are never created from the UI or API; setup creates the first one.
+        if (role.Slug == PortalConstants.SuperadminRole)
+            return (null, "Super Admin accounts cannot be added", 403);
         var usesOtp = string.Equals(role.LoginMethod, PortalFeatures.LoginOtp, StringComparison.OrdinalIgnoreCase);
         if (!role.CanHavePlatform && HasPlatformAssignmentProperty(data))
             return (null, "Fuel Station Nos. can only be assigned to supervisors", 400);
@@ -909,9 +926,15 @@ public sealed class PortalService(
 
     public async Task<(PortalSettingsDto? Settings, string? Error)> UploadPortalLogoAsync(Stream content, string extension, string webRoot, CancellationToken ct = default)
     {
-        var logoUrl = await fileStorage.SavePortalLogoAsync(content, extension, ct);
+        // The file is kept for Admin, and the bytes go in the settings row so BoL and Daily Sales can serve it from their copy.
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, ct);
+        buffer.Position = 0;
+        var logoUrl = await fileStorage.SavePortalLogoAsync(buffer, extension, ct);
         var row = await GetPortalRowAsync(ct);
         row.LogoPath = logoUrl;
+        row.LogoContent = buffer.ToArray();
+        row.LogoContentType = PortalLogo.ContentType(PortalLogo.StoredFileName(logoUrl) ?? ("logo" + extension));
         row.UpdatedAt = PortalTime.UtcNowIso();
         await db.SaveChangesAsync(ct);
         return (PortalMapper.ToAdminDto(row, _app), null);
@@ -1079,8 +1102,8 @@ public sealed class PortalService(
             document.OriginalImagePath = relativePath;
         }
 
-        db.Documents.Add(document);
-        await db.SaveChangesAsync(ct);
+        Bol.Documents.Add(document);
+        await Bol.SaveChangesAsync(ct);
 
         bool emailSent;
         string? emailError;
@@ -1105,7 +1128,7 @@ public sealed class PortalService(
                 ? PortalConstants.DocumentEmailSendError
                 : PortalConstants.DocumentEmailNotConfiguredError;
         }
-        await db.SaveChangesAsync(ct);
+        await Bol.SaveChangesAsync(ct);
 
         return FinishDocumentUploadEmailResult(emailSent, document.EmailError, recipients, portal);
     }
@@ -1164,7 +1187,7 @@ public sealed class PortalService(
 
         var (startIso, endIso) = GetCalendarPeriodUtcIso(periodKey);
 
-        var query = db.Documents.AsNoTracking().Where(b =>
+        var query = Bol.Documents.AsNoTracking().Where(b =>
             b.SubmittedAt.CompareTo(startIso) >= 0 &&
             b.SubmittedAt.CompareTo(endIso) < 0);
 
@@ -1306,7 +1329,7 @@ public sealed class PortalService(
 
         var query = DocumentsQuery(search);
         if (!await query.AnyAsync(b => b.Id == id, ct))
-            query = db.Documents.AsQueryable();
+            query = Bol.Documents.AsQueryable();
 
         var submittedAt = row.SubmittedAt;
         var rowId = row.Id;
@@ -1345,7 +1368,7 @@ public sealed class PortalService(
     }
 
     public Task<Document?> GetDocumentEntityAsync(int id, CancellationToken ct = default) =>
-        db.Documents.FirstOrDefaultAsync(b => b.Id == id, ct);
+        Bol.Documents.FirstOrDefaultAsync(b => b.Id == id, ct);
 
     public async Task<(string? FullPath, string? ContentType)> GetDocumentOriginalFileAsync(int id, CancellationToken ct = default)
     {
@@ -1398,13 +1421,13 @@ public sealed class PortalService(
         row.CropCornersJson = string.IsNullOrWhiteSpace(cropCornersJson) ? row.CropCornersJson : cropCornersJson;
         row.CropUpdatedAt = PortalTime.UtcNowIso();
         row.CropUpdatedByUserId = actor.Id;
-        await db.SaveChangesAsync(ct);
+        await Bol.SaveChangesAsync(ct);
         return (MapDocument(row), null, 200);
     }
 
     private IQueryable<Document> DocumentsQuery(string? search)
     {
-        var query = db.Documents.AsQueryable();
+        var query = Bol.Documents.AsQueryable();
         if (string.IsNullOrWhiteSpace(search)) return query;
 
         var term = search.Trim().ToLower();
@@ -1971,7 +1994,8 @@ public interface IDatabaseBootstrapService
 }
 
 public sealed class DatabaseBootstrapService(
-    PortalDbContext db,
+    DirectoryDbContext db,
+    IServiceProvider services,
     IPasswordHasher passwordHasher,
     IPortalSecretProtector secretProtector,
     IRoleCatalogService roleCatalog,
@@ -2014,11 +2038,19 @@ public sealed class DatabaseBootstrapService(
         }
 
         await db.Database.MigrateAsync(ct);
+        if (db is not PortalDbContext admin)
+        {
+            // BoL and Daily Sales: their copy of Admin's directory is filled by DirectoryCopySync.
+            await services.GetRequiredService<IDirectoryCopy>().SyncOnceAsync(ct);
+            if (recreateFromConfig)
+                PersistRecreateOnStartupDisabled();
+            return;
+        }
+
         var provider = DatabaseConnectionResolver.ResolveProvider(configuration, dbOptions.Value);
-        await PortalSettingsGradientSchemaUpgrader.UpgradeIfNeededAsync(db, provider, ct);
-        await PortalSettingsSmsAlertSchemaUpgrader.UpgradeIfNeededAsync(db, provider, ct);
+        await PortalSettingsGradientSchemaUpgrader.UpgradeIfNeededAsync(admin, provider, ct);
         await EnsurePortalSettingsAsync(ct);
-        await PortalSettingsSecretsUpgrader.UpgradeIfNeededAsync(db, secretProtector, ct);
+        await PortalSettingsSecretsUpgrader.UpgradeIfNeededAsync(admin, secretProtector, ct);
         await roleCatalog.SeedMissingAsync(ct);
         await SeedSuperadminAsync(ct);
         await SeedProductsAsync(ct);

@@ -57,6 +57,8 @@ public class DatabaseOptions
     public bool CreateOnStartup { get; set; } = true;
     public string? ConnectionString { get; set; }
     public string DataDirectory { get; set; } = "data";
+    /// <summary>SQLite file name before the _dev suffix: admin, bol or sales.</summary>
+    public string SqliteName { get; set; } = "portal";
     public ExternalDatabaseSettings External { get; set; } = new();
     public SqlServerDatabaseSettings SqlServer { get; set; } = new();
     public MySqlDatabaseSettings MySql { get; set; } = new();

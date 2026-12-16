@@ -1,15 +1,27 @@
 # Database Schema
 
-This document describes the application database managed by **Entity Framework Core 8** via [`PortalDbContext`](src/Portal.Infrastructure/Data/PortalDbContext.cs).
+This document describes the three application databases managed by **Entity Framework Core 8**. Each app has its own database:
+
+| Database | Context | Owner app | Own tables | Copy of Admin's directory |
+|----------|---------|-----------|------------|---------------------------|
+| Admin (`admin_dev.db`) | [`PortalDbContext`](src/Portal.Infrastructure/Data/PortalDbContext.cs) | Admin | the directory: `users`, `user_roles`, `roles`, `role_permissions`, `platforms`, `platform_operators`, `products`, `portal_settings`, `sales_report_settings`, plus Admin's own `operator_otps` and `sms_delivery_logs` | — |
+| BoL (`bol_dev.db`) | [`BolDbContext`](src/Portal.Infrastructure/Data/BolDbContext.cs) | BoL | `documents`, `operator_otps`, `sms_delivery_logs` | yes |
+| Sales (`sales_dev.db`) | [`SalesDbContext`](src/Portal.Infrastructure/Data/SalesDbContext.cs) | Daily Sales | `sales_entries`, `sales_entry_lines`, `operator_otps`, `sms_delivery_logs` | yes |
+
+All three share the directory table definitions through [`DirectoryDbContext`](src/Portal.Infrastructure/Data/DirectoryDbContext.cs), so the directory tables have the same columns everywhere. In BoL and Sales they hold a **copy**: [`DirectoryCopySync`](src/Portal.Infrastructure/Data/DirectoryCopySync.cs) reads Admin's database at startup and every 60 seconds and, when anything changed, replaces the copy in one transaction. The copy keeps Admin's ids (no identity generation on `users`, `platforms`, `products`, `roles`) and has an empty `users.password_hash`. Nothing in BoL or Sales writes the directory tables.
+
+Each database has its own migration history table: `__EFMigrationsHistory_Portal`, `__EFMigrationsHistory_Bol`, `__EFMigrationsHistory_Sales`. Migrations are in `Migrations/Admin`, `Migrations/Bol` and `Migrations/Sales` of each provider project. A directory column change goes in all three, and is added before it is used and dropped only after no app reads it, because BoL and Sales may run an older version for a while.
+
+The diagrams and table reference below show the tables as one model; the table above says which database holds each.
 
 ## Overview
 
-- **13 application tables** — snake_case names in the database (`users`, `roles`, `role_permissions`, `user_roles`, `documents`, `sales_entries`, etc.)
+- **14 application tables** across three databases — snake_case names in the database (`users`, `roles`, `role_permissions`, `user_roles`, `documents`, `sales_entries`, etc.)
 - **Supported providers** — Sqlite (default), SqlServer, MySql, Postgres (each has its own migration assembly under `src/Portal.Infrastructure.Migrations.*`)
 - **Timestamps** — `created_at`, `updated_at`, `submitted_at`, and similar fields are stored as ISO 8601 strings (`varchar(64)`), not native date/time columns. Daily Sales dates (`sales_date`) are `yyyy-MM-dd` strings (`varchar(10)`).
 - **Bill of Lading data** — document **metadata** (shipment info, email status, crop JSON, file-path references) is stored in `documents`; PDF and image binaries remain on disk under `data/` and are also delivered by email
 
-The initial schemas now create `platforms`, `platform_operators`, and the corresponding `platform_*` bill columns. Existing databases created with the previous fuel-station schema must be recreated before applying these initial migrations.
+The migrations start again with one `InitialCreate` per database. Databases created before the split into three apps are not upgraded: the three databases start empty.
 
 The database covers **authentication and users**, **roles and permissions**, **platform operator assignments**, **product catalog**, **bill document metadata**, **portal configuration** (branding, email, SMS, OTP), and **operator OTP state**, plus **Daily Sales** (each fuel station's litres per product per day, and the reporting settings).
 
@@ -23,8 +35,8 @@ erDiagram
     roles ||--o{ users : "assigned as users.role slug"
     users ||--o{ user_roles : "legacy sync"
     users ||--o{ platform_operators : "assigned to"
-    users ||--o{ documents : "submitted_by"
-    users ||--o{ documents : "crop_updated_by"
+    users ||..o{ documents : "submitted_by (logical)"
+    users ||..o{ documents : "crop_updated_by (logical)"
     platforms ||--o{ platform_operators : "has operators"
     platforms ||..o{ sales_entries : "no (logical)"
     sales_entries ||--o{ sales_entry_lines : "has"
@@ -89,6 +101,8 @@ erDiagram
         string company_name
         string company_tagline
         string logo_path
+        blob logo_content
+        string logo_content_type
         string updated_at
         text document_emails
         string upload_light_gradient_color
@@ -192,8 +206,8 @@ erDiagram
 | `users` | `platform_operators` | One-to-many | `platform_operators.user_id` → `users.id` | CASCADE |
 | `platforms` | `platform_operators` | One-to-many | `platform_operators.platform_id` → `platforms.id` | CASCADE |
 | `users` | `platforms` | Many-to-many | via `platform_operators` (composite PK) | CASCADE both sides |
-| `users` | `documents` | One-to-many | `documents.submitted_by_user_id` → `users.id` | RESTRICT |
-| `users` | `documents` | One-to-many | `documents.crop_updated_by_user_id` → `users.id` | SET NULL |
+| `users` | `documents` | Logical only (different databases) | `documents.submitted_by_user_id` holds Admin's `users.id` (no FK) | — |
+| `users` | `documents` | Logical only (different databases) | `documents.crop_updated_by_user_id` holds Admin's `users.id` (no FK) | — |
 | `users` | `operator_otps` | Logical only | matched by `phone_number` (no FK) | — |
 | `products` | — | Standalone | — | — |
 | `portal_settings` | — | Standalone singleton | — | — |
@@ -213,8 +227,8 @@ erDiagram
     roles ||--o{ users : "assigned as users.role slug"
     users ||--o{ user_roles : "legacy sync"
     users ||--o{ platform_operators : "assigned to"
-    users ||--o{ documents : "submitted_by"
-    users ||--o{ documents : "crop_updated_by"
+    users ||..o{ documents : "submitted_by (logical)"
+    users ||..o{ documents : "crop_updated_by (logical)"
     platforms ||--o{ platform_operators : "has operators"
 
     roles {
@@ -367,7 +381,7 @@ Fuel product catalog (e.g. 91, 95, Diesel).
 Bill of Lading document metadata. Binary PDF and original-image files stay on disk; this table stores paths and JSON payloads.
 
 - **PK:** `id` (identity)
-- **FKs:** `submitted_by_user_id` → `users.id` (RESTRICT); `crop_updated_by_user_id` → `users.id` (SET NULL, optional)
+- **No FKs:** `documents` is in the BoL database and `users` in Admin's. `submitted_by_user_id` and `crop_updated_by_user_id` (optional) hold Admin's user ids; the submitter's name is also stored in `submitted_by_display_name`, so a removed user's bills still show who sent them
 - **Index:** `submitted_at`
 - **JSON columns:** `shortages_json` (default `"[]"`), `crop_corners_json` (default `"{}"`), `original_crop_corners_json` (default `"{}"`) stored as text
 - **File refs:** `original_image_path` (required); `pdf_file_name` (optional)
@@ -380,7 +394,7 @@ Singleton configuration row for portal branding, email (SMTP), SMS, and OTP sett
 - **JSON columns:** `document_emails`, `email_subject_parts`, `pdf_attachment_name_parts` stored as text
 - **Seed:** row created on startup via `EnsurePortalSettingsAsync` when the table is empty; defaults from entity and app configuration
 - **Gradient columns:** `upload_light_gradient_color` / `upload_light_gradient_style` (background of every page: dashboard, BoL and Daily Sales, labelled Supervisor Body Gradient; style default `soft`) and `header_light_gradient_color` / `header_light_gradient_style` (header of every page, labelled Supervisor Header Gradient; style default `flat`). The old `admin_light_gradient_color` / `admin_light_gradient_style` columns were dropped by the `RemoveAdminPagesGradient` migration. Allowed style values: `soft`, `vivid`, `intense`, `flat`
-- **Logo:** `logo_path` is `/AlMaha-logo.png` (built-in) or `/data/uploads/portal-logo.{ext}` for an uploaded logo. Pages always receive `/branding/logo?v=…` for an uploaded logo, which every hostname serves
+- **Logo:** `logo_path` is `/AlMaha-logo.png` (built-in) or `/data/uploads/portal-logo.{ext}` for an uploaded logo. `logo_content` (bytes, nullable) and `logo_content_type` (`varchar(64)`, nullable) hold the uploaded file itself, so BoL and Daily Sales can serve it from their copy without Admin's uploads folder. Pages always receive `/branding/logo?v=…` for an uploaded logo, which every app serves
 - **Defaults:** company name `al Maha Petroleum Products Marketing Company`, tagline `With you everywhere`, `otp_length` 6. Migration `SupervisorSitesBranding` replaces the old placeholder name and tagline, raises `otp_length` below 6 to 6, and copies the upload colour into the new header colour
 - **Legacy upgrade:** databases created before the upload/admin split may still have `light_gradient_color` / `light_gradient_style`. [`PortalSettingsGradientSchemaUpgrader`](src/Portal.Infrastructure/Data/PortalSettingsGradientSchemaUpgrader.cs) copies those into the new columns on startup. Current EF migrations do not include the old columns.
 - **Secrets at rest:** `smtp_password`, `sms_password`, and `sms_api_token` are unbounded text. Values are ASP.NET Core Data Protection ciphertext prefixed with `dp:v1:` (empty stays empty). The key ring lives under `{Database:DataDirectory}/keys` (typically `data/keys`) and must be backed up with the database — a restore without those keys cannot decrypt credentials. [`PortalSettingsSecretsUpgrader`](src/Portal.Infrastructure/Data/PortalSettingsSecretsUpgrader.cs) encrypts leftover plaintext on startup.
@@ -389,10 +403,17 @@ Singleton configuration row for portal branding, email (SMTP), SMS, and OTP sett
 
 Transient OTP state for operator phone login.
 
-- **PK:** `phone_number` (no FK to `users`)
+- **PK:** `phone_number` (no FK to `users`). Each supervisor app keeps its own codes, so a code asked for on BoL works only on BoL
 - **Logical link:** phone number may match `users.phone_number` for operators, but the relationship is not enforced in the database
 - **`otp_hash`:** one-way PBKDF2 hash of the short-lived login code (same hasher as user passwords). Not reversible and not Data Protection ciphertext.
 - **Lockout:** `failed_attempts` counts wrong codes and `last_failed_at_utc` dates the latest. Five wrong codes lock the number for 15 minutes; the count survives a new code request and resets once 15 minutes have passed. A used code deletes the row.
+
+### `sms_delivery_logs`
+
+One row per SMS the app tried to send (sign-in codes and alerts), used for the SMS failure counter in `/health` and the failure alert emails. Each app writes its own, since each sends its own SMS.
+
+- **PK:** `id` (identity)
+- **Columns:** `phone_number` (`varchar(32)`), `purpose` (`varchar(32)`), `status` (`varchar(32)`), `provider_error` (`varchar(500)`, optional), `created_at` (indexed)
 
 ### `sales_entries`
 
@@ -421,8 +442,8 @@ Singleton (`id` = 1) for Daily Sales. The app uses built-in defaults until a row
 |--------|---------|---------|
 | `deadline_hour` | 12 | A day is due by this hour (station time, `Sales:TimeZone`) on the next day |
 | `edit_cutoff_days` | 2 | Supervisors may enter or edit today and this many past days |
-| `title1`, `title2` | "Sales data - Filling Stations", "All values in litres" | Excel report title lines (`varchar(300)`) |
-| `notes` | empty | Excel notes, one per line (`varchar(4000)`) |
+| `title1`, `title2` | "Al Maha Petroleum Products Marketing Co. SAOG", "Sales data - Filling Stations - All Values in Liters" | Excel report title lines (`varchar(300)`) |
+| `notes` | the six standard notes (litres, Subsidized, Non-Subsidized, Fuel cards, Total Sales, editing window) | Excel notes, one per line (`varchar(4000)`); the export writes the first six |
 | `updated_at`, `updated_by` | — | Last save |
 
 ---
@@ -432,8 +453,9 @@ Singleton (`id` = 1) for Daily Sales. The app uses built-in defaults until a row
 | Layer | Location |
 |-------|----------|
 | Entity classes | [`src/Portal.Domain/Entities/`](src/Portal.Domain/Entities/) |
-| Fluent configuration | [`src/Portal.Infrastructure/Data/PortalDbContext.cs`](src/Portal.Infrastructure/Data/PortalDbContext.cs) |
-| Migrations (Sqlite) | [`src/Portal.Infrastructure.Migrations.Sqlite/Migrations/`](src/Portal.Infrastructure.Migrations.Sqlite/Migrations/) |
+| Fluent configuration | [`DirectoryDbContext.cs`](src/Portal.Infrastructure/Data/DirectoryDbContext.cs), [`PortalDbContext.cs`](src/Portal.Infrastructure/Data/PortalDbContext.cs), [`BolDbContext.cs`](src/Portal.Infrastructure/Data/BolDbContext.cs), [`SalesDbContext.cs`](src/Portal.Infrastructure/Data/SalesDbContext.cs) |
+| Directory copy | [`DirectoryCopySync.cs`](src/Portal.Infrastructure/Data/DirectoryCopySync.cs) |
+| Migrations (Sqlite) | [`src/Portal.Infrastructure.Migrations.Sqlite/Migrations/`](src/Portal.Infrastructure.Migrations.Sqlite/Migrations/) (`Admin/`, `Bol/`, `Sales/`) |
 | Migration workflow | [`README.md`](README.md), [`scripts/regenerate-migrations.sh`](scripts/regenerate-migrations.sh) |
 | Runtime legacy DDL | [`PortalSettingsGradientSchemaUpgrader.cs`](src/Portal.Infrastructure/Data/PortalSettingsGradientSchemaUpgrader.cs) |
 | Runtime secret encryption | [`PortalSettingsSecretsUpgrader.cs`](src/Portal.Infrastructure/Data/PortalSettingsSecretsUpgrader.cs) |

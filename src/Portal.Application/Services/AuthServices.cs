@@ -183,7 +183,7 @@ public static class RoleHelpers
     public static bool CanAccessUpload(UserDto? user) =>
         CanExecute(user, PortalFeatures.Documents);
 
-    /// <summary>May sign in to the Daily Sales supervisor site (nss-sales).</summary>
+    /// <summary>May sign in to the Daily Sales supervisor app.</summary>
     public static bool CanAccessDailySales(UserDto? user) =>
         CanExecute(user, PortalFeatures.DailySales);
 

@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Portal.Infrastructure.Data;
 
+// The SQL below interpolates only PortalConstants.DefaultLightGradientStyle, a code constant ("soft"), never user input.
+#pragma warning disable EF1002
 internal static class PortalSettingsGradientSchemaUpgrader
 {
     public static async Task UpgradeIfNeededAsync(
@@ -163,3 +165,4 @@ internal static class PortalSettingsGradientSchemaUpgrader
             ct);
     }
 }
+#pragma warning restore EF1002

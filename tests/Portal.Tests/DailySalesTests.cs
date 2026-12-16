@@ -106,8 +106,8 @@ public class DailySalesTests
     {
         var sites = new Portal.Web.Sites.SitesOptions
         {
-            Bol = new() { Hosts = ["bol.test"], Url = "http://bol.test" },
-            Sales = new() { Hosts = ["sales.test"], Url = "http://sales.test" },
+            Bol = new() { Url = "http://bol.test" },
+            Sales = new() { Url = "http://sales.test" },
         };
         var both = Supervisor(true, ("1001", "Al Khoud")) with
         {

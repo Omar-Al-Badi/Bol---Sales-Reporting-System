@@ -1,0 +1,394 @@
+/* Daily Sales staff screens (Reporting Status, Monthly Report, Settings). Built on the admin styles in internal_systems.css. */
+
+.sales-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.sales-kpi {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--border-radius);
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
+}
+
+.sales-kpi__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sales-kpi__value {
+  margin-top: 0.25rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-kpi__meta {
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.sales-meter {
+  height: 6px;
+  margin-top: 0.5rem;
+  border-radius: 999px;
+  background: var(--hover-bg);
+  overflow: hidden;
+}
+
+.sales-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #16a34a;
+}
+
+.sales-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.sales-date-step {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.sales-date-step .form-control {
+  width: auto;
+  min-width: 10rem;
+}
+
+.sales-filter {
+  padding-top: 0;
+}
+
+.sales-search {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+}
+
+.sales-station-select {
+  flex: 1 1 14rem;
+  width: auto;
+  min-width: 12rem;
+}
+
+.sales-export {
+  text-decoration: none;
+}
+
+.sales-count {
+  display: inline-block;
+  min-width: 1.4rem;
+  margin-left: 0.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: var(--card-bg);
+  color: var(--text-muted);
+}
+
+.admin-table__badge--warn {
+  background: rgba(234, 88, 12, 0.15);
+  color: #c2410c;
+}
+
+[data-theme="dark"] .admin-table__badge--warn {
+  color: #fdba74;
+}
+
+[data-theme="dark"] .admin-table__badge--ok {
+  color: #86efac;
+}
+
+[data-theme="dark"] .admin-table__badge--error {
+  color: #fca5a5;
+}
+
+.sales-table {
+  min-width: 720px;
+}
+
+.sales-table td.n,
+.sales-table th.n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sales-table td {
+  font-size: 0.85rem;
+  vertical-align: middle;
+}
+
+.sales-table tfoot td {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-table tfoot td:first-child {
+  text-align: left;
+}
+
+.sales-table .muted {
+  color: var(--text-muted);
+}
+
+.sales-link-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sales-link-btn:hover {
+  text-decoration: underline;
+}
+
+.sales-mix {
+  margin-bottom: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--border-radius);
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
+}
+
+.sales-mix[hidden] {
+  display: none;
+}
+
+.sales-mix__bar {
+  display: flex;
+  height: 10px;
+  gap: 2px;
+  margin: 0.5rem 0 0.75rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--hover-bg);
+}
+
+.sales-mix__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.sales-mix__item b {
+  display: block;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-mix__item span {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.sales-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+}
+
+.sales-settings__title {
+  margin: 0.25rem 0 0.15rem;
+  font-size: 1rem;
+}
+
+.sales-settings__hint,
+.sales-settings__note,
+.sales-settings__meta {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.sales-settings__note {
+  margin: 0.35rem 0 0;
+}
+
+.sales-settings__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.sales-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.sales-stepper .form-control {
+  text-align: center;
+}
+
+.sales-settings__notes {
+  resize: vertical;
+  min-height: 8rem;
+}
+
+.sales-preview {
+  margin: 0.5rem 0 1rem;
+}
+
+.sales-preview__label {
+  margin-bottom: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.sales-preview__sheet {
+  padding: 0.75rem 0.9rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--btn-radius);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sales-preview__sheet b {
+  font-size: 0.9rem;
+}
+
+.sales-settings__actions {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.sales-settings__label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sales-settings__count {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-settings__dirty {
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--status-warning, #b26a00);
+}
+
+.sales-settings__dirty.is-saved {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.sales-settings__actions .btn {
+  flex: 1 1 0;
+}
+
+.sales-entry-panel {
+  width: min(100%, 44rem);
+}
+
+.sales-entry__meta {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.sales-entry__grid {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.sales-entry__product {
+  display: grid;
+  grid-template-columns: 7rem repeat(3, minmax(0, 1fr)) 6.5rem;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.sales-entry__product-name {
+  padding-bottom: 0.6rem;
+  font-weight: 700;
+}
+
+.sales-entry__product label {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.sales-entry__product input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-entry__product-total {
+  padding-bottom: 0.6rem;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-entry__total {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.95rem;
+}
+
+@media (max-width: 640px) {
+  .sales-entry__product {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sales-entry__product-name {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+
+  .sales-entry__product-total {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+
+  .sales-settings__actions {
+    flex-direction: column;
+  }
+}
+
+/* The status filter has no sliding highlight; the chosen pill carries its own background. */
+.sales-filter .portal-settings__provider-option.is-current {
+  background: var(--nav-selected-bg);
+}
+
+.sales-filter .portal-settings__provider-option.is-current .sales-count {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}

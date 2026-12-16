@@ -19,6 +19,4 @@ public class Document
     public string? CropUpdatedAt { get; set; }
     public int? CropUpdatedByUserId { get; set; }
 
-    public User? SubmittedByUser { get; set; }
-    public User? CropUpdatedByUser { get; set; }
 }

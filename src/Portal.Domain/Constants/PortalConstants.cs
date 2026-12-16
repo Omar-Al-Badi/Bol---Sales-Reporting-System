@@ -2,7 +2,6 @@ namespace Portal.Domain.Constants;
 
 public static class PortalConstants
 {
-    public const string SessionCookieName = "portal_session";
     public const int SessionTtlSeconds = 60 * 60 * 24 * 7;
     public const int Pbkdf2Iterations = 120_000;
     public const int LogoMaxBytes = 2 * 1024 * 1024;

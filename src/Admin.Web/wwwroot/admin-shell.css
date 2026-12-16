@@ -1,0 +1,1466 @@
+
+/* Admin frame in the style of the Retail Operations (sales reporting) admin: sidebar, fly-outs, page header.
+   Built by admin-shell.js; everything here is scoped to html.as-on so the supervisor sites are untouched. */
+
+html.as-on {
+  --as-bg: #f4f4f4;
+  --as-surface: #ffffff;
+  --as-surface2: #f7f7f7;
+  --as-surface3: #efefef;
+  --as-surface4: #e6e6e6;
+  --as-line: #e4e4e4;
+  --as-line2: #d0d0d0;
+  --as-text: #1a1a1a;
+  --as-text2: #333333;
+  --as-muted: #5f5f5f;
+  --as-faint: #6b6b6b;
+  --as-ink: #1a1a1a;
+  --as-red: #ee3124;
+  --as-redsoft: #c8261b;
+  --as-redbg: #fde7e5;
+  --as-dryT: #b2242a;
+  --as-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+  --as-side-w: 260px;
+  --as-g: 28px;
+
+  /* The page's own components pick up the same palette and font. */
+  --font-display: "Montserrat", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-brand: var(--font-display);
+  --font-body: var(--font-display);
+  --card-bg: var(--as-surface);
+  --hover-bg: var(--as-surface2);
+  --text-main: var(--as-text);
+  --text-muted: var(--as-muted);
+  --border: var(--as-line);
+  --border-radius: 16px;
+  --nav-selected-bg: var(--as-surface);
+}
+
+html.as-on[data-theme="dark"] {
+  --as-bg: #111214;
+  --as-surface: #1a1b1e;
+  --as-surface2: #202125;
+  --as-surface3: #26272b;
+  --as-surface4: #303136;
+  --as-line: #2c2d31;
+  --as-line2: #3a3b40;
+  --as-text: #f2f2f2;
+  --as-text2: #dadada;
+  --as-muted: #b0b0b0;
+  --as-faint: #9a9a9a;
+  --as-ink: #000000;
+  --as-redsoft: #ff6a5c;
+  --as-redbg: rgba(238, 49, 36, 0.18);
+  --as-dryT: #ff7a70;
+  --as-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --bg-color: #111214;
+  --bg-top: #111214;
+  --bg-mid: #111214;
+  --bg-bottom: #111214;
+  --glow: transparent;
+}
+
+html.as-on body {
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: var(--as-text);
+}
+
+/* The old top header and pill bar stay in the page for the scripts that read them, but never show. */
+html.as-on .site-header,
+html.as-on .site-header__nav {
+  display: none !important;
+}
+
+/* ---- Layout -------------------------------------------------------------------------------------- */
+
+.as-shell {
+  display: flex;
+  min-height: 100dvh;
+}
+
+.as-side {
+  position: sticky;
+  top: 0;
+  flex: none;
+  width: var(--as-side-w);
+  height: 100dvh;
+  display: flex;
+  background: var(--as-surface);
+  border-right: 1px solid var(--as-line);
+  z-index: 30;
+  transition: width 0.2s ease;
+}
+
+.as-side__in {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.as-main {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--as-g) 72px;
+}
+
+html.as-on .as-main > main.container {
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding-block: 0 2rem;
+}
+
+@media (min-width: 1600px) {
+  html.as-on {
+    --as-side-w: 300px;
+    --as-g: 48px;
+  }
+}
+
+/* ---- Brand --------------------------------------------------------------------------------------- */
+
+.as-brand {
+  flex: 0 0 76px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 46px 0 14px;
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid var(--as-line);
+}
+
+.as-brand img {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.as-brand span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.as-brand b {
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--as-text);
+  white-space: nowrap;
+}
+
+.as-brand small {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--as-muted);
+  white-space: nowrap;
+}
+
+.as-side-toggle,
+.as-menu-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--as-muted);
+  cursor: pointer;
+}
+
+.as-side-toggle {
+  position: absolute;
+  top: 22px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--btn-radius);
+}
+
+.as-side-toggle:hover,
+.as-menu-btn:hover {
+  background: var(--as-surface3);
+  color: var(--as-text);
+}
+
+.as-side-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.as-menu-btn {
+  display: none;
+}
+
+/* ---- Nav ----------------------------------------------------------------------------------------- */
+
+.as-nav {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 6px 10px;
+  overflow: hidden auto;
+}
+
+.as-grp {
+  padding: 14px 12px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--as-faint);
+  white-space: nowrap;
+}
+
+.as-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--as-text2);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s;
+}
+
+.as-link svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  opacity: 0.7;
+}
+
+.as-link span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.as-link svg.as-car {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  opacity: 0.5;
+}
+
+.as-link:hover {
+  background: var(--as-surface3);
+  color: var(--as-text);
+}
+
+.as-link.is-active {
+  background: var(--as-redbg);
+  color: var(--as-redsoft);
+  font-weight: 600;
+}
+
+.as-link.is-active svg {
+  opacity: 1;
+}
+
+.as-link:focus-visible,
+.as-sublink:focus-visible,
+.as-fly__item:focus-visible,
+.as-seg__tab:focus-visible,
+.as-me:focus-visible,
+.as-pop__item:focus-visible {
+  outline: 2px solid var(--as-red);
+  outline-offset: -2px;
+}
+
+/* Sub-page links under a row: only in the phone drawer. */
+.as-subs {
+  display: none;
+}
+
+/* ---- User card ----------------------------------------------------------------------------------- */
+
+.as-me {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 16px;
+  border: 0;
+  border-top: 1px solid var(--as-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.as-av {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--as-ink);
+  color: #fff;
+  font-weight: 700;
+}
+
+.as-me__id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.as-me__id b {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.as-rl {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--as-redsoft);
+}
+
+.as-me__chev {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--as-muted);
+}
+
+.as-me:hover .as-me__chev,
+.as-me[aria-expanded="true"] .as-me__chev {
+  color: var(--as-text);
+}
+
+/* ---- Pop-overs: user menu and fly-outs ----------------------------------------------------------- */
+
+.as-pop {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 6px;
+  background: var(--as-surface);
+  border: 1px solid var(--as-line2);
+  border-radius: 12px;
+  box-shadow: var(--as-shadow);
+  font-family: var(--font-display);
+}
+
+.as-pop[hidden] {
+  display: none;
+}
+
+.as-fly {
+  width: 260px;
+}
+
+.as-pop__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 10px 12px;
+}
+
+.as-pop__id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.as-pop__id b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--as-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.as-pop__id small {
+  font-size: 12px;
+  color: var(--as-muted);
+}
+
+.as-pop__sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--as-line);
+}
+
+.as-fly__av {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--as-ink);
+  color: #fff;
+}
+
+.as-fly__av svg {
+  width: 20px;
+  height: 20px;
+}
+
+.as-fly__item,
+.as-pop__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--btn-radius);
+  background: none;
+  color: var(--as-text2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.as-fly__item:hover,
+.as-pop__item:hover {
+  background: var(--as-surface3);
+  color: var(--as-text);
+}
+
+.as-fly__item.is-on {
+  color: var(--as-text);
+}
+
+.as-fly__ck {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke: var(--as-redsoft);
+  visibility: hidden;
+}
+
+.as-fly__item.is-on .as-fly__ck {
+  visibility: visible;
+}
+
+/* ---- Page header --------------------------------------------------------------------------------- */
+
+.as-head {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin: 0 calc(-1 * var(--as-g)) 22px;
+  padding: 28px var(--as-g) 22px;
+  background: var(--as-surface);
+  border-bottom: 1px solid var(--as-line);
+}
+
+.as-arcs {
+  position: absolute;
+  inset-inline-end: -330px;
+  top: -300px;
+  width: 560px;
+  height: 560px;
+  pointer-events: none;
+}
+
+.as-head > div {
+  position: relative;
+}
+
+.as-head__text {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.as-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--as-redsoft);
+}
+
+.as-title {
+  margin: 0;
+  font-size: clamp(30px, 3.4vw, 40px);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--as-text);
+}
+
+.as-sub {
+  margin: 0;
+  max-width: 70ch;
+  font-size: 15px;
+  color: var(--as-muted);
+}
+
+.as-sub:empty {
+  display: none;
+}
+
+.as-head__r {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.as-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.15;
+}
+
+.as-clock b {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.as-clock small {
+  font-size: 12px;
+  color: var(--as-muted);
+}
+
+/* The page's theme button, moved into the header: same as the Retail Operations .ibtn. Admin only. */
+html.as-on .as-head .theme-toggle {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--as-line2);
+  border-radius: 99px;
+  background: var(--as-surface);
+  color: var(--as-text);
+  box-shadow: none;
+  transform: none;
+}
+
+html.as-on .as-head .theme-toggle:hover {
+  border-color: var(--as-text);
+  background: var(--as-surface);
+}
+
+html.as-on .as-head .theme-toggle .theme-toggle__icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  transform: none;
+}
+
+html.as-on .as-head .theme-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (min-width: 1600px) {
+  .as-head {
+    padding: 40px var(--as-g) 32px;
+    margin-bottom: 32px;
+  }
+}
+
+/* ---- Tab strip under the header ------------------------------------------------------------------ */
+
+.as-segbar {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 20px;
+}
+
+.as-segbar[hidden] {
+  display: none;
+}
+
+/* Same look as the Users page tabs in the Retail Operations admin (users.css: .users-tabs). */
+.as-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: var(--as-surface2);
+  border: 1px solid var(--as-line);
+  border-radius: 12px;
+}
+
+.as-seg__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--as-text2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.as-seg__tab:hover {
+  color: var(--as-text);
+}
+
+.as-seg__tab[aria-selected="true"] {
+  background: var(--as-surface);
+  color: var(--as-text);
+  box-shadow: 0 0 0 1px var(--as-line), 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.as-badge {
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--as-line);
+  font-size: 12px;
+}
+
+.as-seg__tab[aria-selected="true"] .as-badge {
+  background: var(--as-redbg);
+  color: var(--as-dryT);
+}
+
+/* ---- The pages inside the frame ------------------------------------------------------------------ */
+
+/* The header shows the page title and description; the pages' own headings keep only their buttons. */
+html.as-on .as-main .page-heading h1,
+html.as-on .as-main .page-heading p {
+  display: none;
+}
+
+html.as-on .as-main .page-heading:not(:has(button, a, input, select)) {
+  display: none;
+}
+
+/* App Configuration's own tab strips: the strip under the header replaces them. */
+html.as-on .as-main .portal-settings__tabs {
+  display: none !important;
+}
+
+/* ---- Collapsed sidebar (desktop) ----------------------------------------------------------------- */
+
+@media (min-width: 1001px) {
+  [data-sidebar="collapsed"] .as-side {
+    width: 76px;
+  }
+
+  [data-sidebar="collapsed"] .as-brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  [data-sidebar="collapsed"] .as-brand span,
+  [data-sidebar="collapsed"] .as-grp span,
+  [data-sidebar="collapsed"] .as-link span,
+  [data-sidebar="collapsed"] .as-link .as-car,
+  [data-sidebar="collapsed"] .as-me__id,
+  [data-sidebar="collapsed"] .as-me__chev {
+    display: none;
+  }
+
+  [data-sidebar="collapsed"] .as-side-toggle {
+    position: static;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin: 12px auto 4px;
+    background: var(--as-surface3);
+  }
+
+  [data-sidebar="collapsed"] .as-side-toggle svg {
+    transform: rotate(180deg);
+  }
+
+  [data-sidebar="collapsed"] .as-grp {
+    height: 1px;
+    margin: 10px 14px;
+    padding: 0;
+    background: var(--as-line);
+  }
+
+  [data-sidebar="collapsed"] .as-link {
+    justify-content: center;
+    padding: 0;
+  }
+
+  [data-sidebar="collapsed"] .as-me {
+    justify-content: center;
+    padding: 14px 0;
+  }
+}
+
+/* ---- Phones and small tablets: top bar with a menu drawer ---------------------------------------- */
+
+.as-scrim {
+  display: none;
+}
+
+@media (max-width: 1000px) {
+  html.as-on {
+    --as-g: 16px;
+  }
+
+  .as-shell {
+    flex-direction: column;
+  }
+
+  .as-side {
+    position: sticky;
+    top: 0;
+    width: 100%;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--as-line);
+  }
+
+  .as-side__in {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    overflow: visible;
+  }
+
+  .as-brand {
+    flex: 1;
+    padding: 0;
+    border: 0;
+  }
+
+  .as-brand img {
+    width: 40px;
+    height: 40px;
+  }
+
+  .as-side-toggle {
+    display: none;
+  }
+
+  .as-menu-btn {
+    display: flex;
+    order: 3;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--btn-radius);
+  }
+
+  .as-menu-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .as-me {
+    order: 2;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .as-me__id,
+  .as-me__chev {
+    display: none;
+  }
+
+  .as-av {
+    width: 36px;
+    height: 36px;
+    font-size: 13px;
+  }
+
+  /* The nav slides in from the left as a drawer. */
+  .as-nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(320px, 86vw);
+    padding: 16px 12px 24px;
+    background: var(--as-surface);
+    border-right: 1px solid var(--as-line);
+    box-shadow: var(--as-shadow);
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    z-index: 40;
+  }
+
+  .as-drawer-open .as-nav {
+    transform: none;
+  }
+
+  .as-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(0, 0, 0, 0.4);
+  }
+
+  .as-scrim[hidden] {
+    display: none;
+  }
+
+  .as-row.is-open .as-car {
+    transform: rotate(90deg);
+  }
+
+  .as-row.is-open .as-subs {
+    display: grid;
+    gap: 2px;
+    padding: 2px 0 6px 44px;
+  }
+
+  .as-sublink {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--btn-radius);
+    color: var(--as-text2);
+    font-size: 14px;
+    text-decoration: none;
+  }
+
+  .as-sublink:hover {
+    background: var(--as-surface3);
+  }
+
+  .as-sublink.is-on {
+    color: var(--as-redsoft);
+    font-weight: 600;
+  }
+
+  .as-head {
+    padding: 20px var(--as-g) 18px;
+    margin-bottom: 16px;
+  }
+
+  .as-head__r {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .as-clock {
+    align-items: flex-start;
+  }
+
+  .as-segbar {
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .as-seg {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .as-side,
+  .as-nav {
+    transition: none;
+  }
+}
+
+/* The main action beside a list (Add User, Add Product…) is the red button, as in the reference. */
+html.as-on .as-main .admin-list-toolbar .btn-brand,
+html.as-on .as-main .admin-panel .admin-list-toolbar__actions-inline .btn-secondary.btn-icon-square,
+html.as-on .as-main .page-heading .btn-brand {
+  background: var(--as-red);
+  border-color: var(--as-red);
+  color: #fff;
+}
+
+html.as-on .as-main .admin-list-toolbar .btn-brand:hover,
+html.as-on .as-main .admin-panel .admin-list-toolbar__actions-inline .btn-secondary.btn-icon-square:hover:not(:disabled),
+html.as-on .as-main .page-heading .btn-brand:hover {
+  background: #d42a1e;
+  border-color: #d42a1e;
+}
+
+/* A page's own action button (Add Product) sits at the right, not across the page. */
+html.as-on .as-main .page-heading:has(.page-heading__cta) {
+  display: flex;
+  justify-content: flex-end;
+}
+
+html.as-on .as-main .page-heading__cta {
+  width: auto;
+  margin-top: 0;
+  padding-inline: 1.5rem;
+}
+
+/* Montserrat is wider than the old font: let the Username / Phone choice size to its labels. */
+html.as-on #roles-editor .form-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+
+html.as-on #roles-editor .form-grid > .form-group {
+  flex: 0 1 auto;
+  margin: 0;
+}
+
+html.as-on #roles-editor .form-grid > .form-group:first-child {
+  flex: 1 1 260px;
+}
+
+html.as-on #roles-editor .roles-manager__login-pills {
+  flex: 0 0 auto;
+}
+
+html.as-on .roles-manager__login-pills .portal-settings__provider-option {
+  flex: 1 0 auto;
+  min-width: max-content;
+  padding-inline: 14px;
+}
+
+/* Every pill switch in the Admin pages (Reporting Status filter, Gradient Style, Login Method, email
+   provider…) gets the same look as the tab strip above: rounded box, squarer white selected tab. */
+html.as-on .as-main .portal-settings__provider-track,
+html.as-on .as-main .portal-settings__tab-track {
+  gap: 4px;
+  padding: 4px;
+  background: var(--as-surface2);
+  border: 1px solid var(--as-line);
+  border-radius: 12px;
+}
+
+html.as-on .as-main .portal-settings__provider-option,
+html.as-on .as-main .portal-settings__tab {
+  min-height: 0;
+  padding: 9px 14px;
+  border-radius: 8px;
+  color: var(--as-text2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+html.as-on .as-main .portal-settings__provider-option:hover:not(.is-current),
+html.as-on .as-main .portal-settings__tab:hover:not(.is-current) {
+  color: var(--as-text);
+}
+
+html.as-on .as-main .portal-settings__provider-option.is-current,
+html.as-on .as-main .portal-settings__tab.is-current {
+  color: var(--as-text);
+}
+
+html.as-on .as-main .portal-settings__provider-slider,
+html.as-on .as-main .portal-settings__tab-slider {
+  top: 4px;
+  bottom: 4px;
+  border-radius: 8px;
+  background: var(--as-surface);
+  box-shadow: 0 0 0 1px var(--as-line), 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* The Reporting Status filter has no slider: the selected button carries the white face itself. */
+html.as-on .as-main .sales-filter .portal-settings__provider-option.is-current {
+  background: var(--as-surface);
+  box-shadow: 0 0 0 1px var(--as-line), 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+html.as-on .as-main .sales-filter .sales-count {
+  min-width: 0;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--as-line);
+  color: inherit;
+  font-size: 12px;
+}
+
+html.as-on .as-main .sales-filter .portal-settings__provider-option.is-current .sales-count {
+  background: var(--as-redbg);
+  color: var(--as-dryT);
+}
+
+/* Edit Cutoff (Days): one box like the dropdown beside it, with − and + inside, split by thin lines. */
+html.as-on .as-main .sales-stepper {
+  gap: 0;
+  height: 44px;
+  border: 1px solid var(--as-line2);
+  border-radius: var(--btn-radius);
+  background: var(--as-surface);
+  overflow: hidden;
+}
+
+html.as-on .as-main .sales-stepper .btn {
+  all: unset;
+  box-sizing: border-box;
+  flex: none;
+  width: 48px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--as-text2);
+  font-size: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+html.as-on .as-main .sales-stepper .btn:first-child {
+  border-right: 1px solid var(--as-line);
+}
+
+html.as-on .as-main .sales-stepper .btn:last-child {
+  border-left: 1px solid var(--as-line);
+}
+
+html.as-on .as-main .sales-stepper .btn:hover {
+  background: var(--as-surface3);
+  color: var(--as-text);
+}
+
+html.as-on .as-main .sales-stepper .btn:focus-visible {
+  outline: 2px solid var(--as-red);
+  outline-offset: -2px;
+}
+
+html.as-on .as-main .sales-stepper .form-control {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font-weight: 600;
+}
+
+/* Reporting Status date step (‹ date ›): one joined box, the same height as the filter beside it. */
+html.as-on .as-main .sales-date-step {
+  gap: 0;
+  height: 44px;
+  border: 1px solid var(--as-line2);
+  border-radius: var(--btn-radius);
+  background: var(--as-surface);
+  overflow: hidden;
+  align-items: stretch;
+}
+
+html.as-on .as-main .sales-date-step .btn {
+  all: unset;
+  box-sizing: border-box;
+  flex: none;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--as-text2);
+  font-size: 22px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+html.as-on .as-main .sales-date-step .btn:first-child {
+  border-right: 1px solid var(--as-line);
+}
+
+html.as-on .as-main .sales-date-step .btn:last-child {
+  border-left: 1px solid var(--as-line);
+}
+
+html.as-on .as-main .sales-date-step .btn:hover {
+  background: var(--as-surface3);
+  color: var(--as-text);
+}
+
+html.as-on .as-main .sales-date-step .btn:focus-visible {
+  outline: 2px solid var(--as-red);
+  outline-offset: -2px;
+}
+
+html.as-on .as-main .sales-date-step .form-control {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font-weight: 600;
+}
+
+/* Import From Excel and Export To Excel: red buttons with an arrow and a label (up for import, down for export). */
+html.as-on .as-main .admin-panel .admin-file-btn.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  min-width: 0;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--as-red);
+  border-radius: var(--btn-radius);
+  background: var(--as-red);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex: none;
+}
+
+html.as-on .as-main .admin-panel .admin-file-btn.btn:hover:not(:disabled) {
+  background: #d42a1e;
+  border-color: #d42a1e;
+  color: #fff;
+}
+
+html.as-on .as-main .admin-panel .admin-file-btn.btn svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* Report Configuration footer: right-aligned red Save and white Cancel, faded until something changes. */
+html.as-on .as-main .sales-settings__actions {
+  justify-content: flex-end;
+}
+
+html.as-on .as-main .sales-settings__actions .btn {
+  border-radius: var(--btn-radius);
+  font-weight: 700;
+}
+
+html.as-on .as-main #sales-settings-save {
+  background: var(--as-red);
+  border: 1px solid var(--as-red);
+  color: #fff;
+  opacity: 1;
+}
+
+html.as-on .as-main #sales-settings-save:hover:not(:disabled) {
+  background: #d42a1e;
+  border-color: #d42a1e;
+}
+
+html.as-on .as-main #sales-settings-save:disabled {
+  opacity: 0.45;
+}
+
+html.as-on .as-main #sales-settings-cancel {
+  background: var(--as-surface);
+  border: 1px solid var(--as-line2);
+  color: var(--as-text);
+  opacity: 1;
+}
+
+html.as-on .as-main #sales-settings-cancel:hover:not(:disabled) {
+  background: var(--as-surface2);
+}
+
+html.as-on .as-main #sales-settings-cancel:disabled {
+  opacity: 0.55;
+}
+
+/* Small pair on the right, as in the reference: fixed width, compact height. */
+html.as-on .as-main .sales-settings__actions .btn {
+  flex: 0 0 auto;
+  width: 112px;
+  height: 36px;
+  font-size: 13.5px;
+}
+
+@media (max-width: 640px) {
+  html.as-on .as-main .sales-settings__actions .btn {
+    flex: 1 1 0;
+  }
+}
+
+/* "Leave without saving?" prompt: white Leave on the left, red Stay on the right (asked for explicitly). */
+#admin-confirm-modal[data-variant="leave"] #admin-confirm-leave {
+  background: var(--as-surface, #fff);
+  border: 1px solid var(--as-line2, #d9d9d9);
+  color: var(--as-text, #1a1a1a);
+}
+
+#admin-confirm-modal[data-variant="leave"] #admin-confirm-leave:hover {
+  background: var(--as-surface2, #f4f4f4);
+}
+
+#admin-confirm-modal[data-variant="leave"] #admin-confirm-confirm {
+  background: var(--as-red, #ee3124);
+  border: 1px solid var(--as-red, #ee3124);
+  color: #fff;
+}
+
+/* App Configuration Save (Branding and the other tabs): red, like the Admin Save buttons. */
+html.as-on .as-main .portal-settings__panel-actions .portal-settings__save-btn {
+  background: var(--as-red);
+  border: 1px solid var(--as-red);
+  color: #fff;
+  font-weight: 700;
+  border-radius: var(--btn-radius);
+  height: 44px;
+}
+
+html.as-on .as-main .portal-settings__panel-actions .portal-settings__save-btn:hover:not(:disabled) {
+  background: #d42a1e;
+  border-color: #d42a1e;
+}
+
+html.as-on .as-main .portal-settings__panel-actions .portal-settings__save-btn:disabled {
+  opacity: 0.45;
+}
+
+/* Branding footer: Cancel and Save side by side on the right, the same small pair as Report Configuration. */
+html.as-on .as-main .portal-settings__panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+html.as-on .as-main #btn-cancel-branding,
+html.as-on .as-main .portal-settings__panel-actions .ps-cancel-btn {
+  flex: 0 0 112px;
+  width: 112px;
+  height: 36px;
+  font-size: 13.5px;
+  background: var(--as-surface);
+  border: 1px solid var(--as-line2);
+  color: var(--as-text);
+}
+
+html.as-on .as-main #btn-cancel-branding:hover:not(:disabled),
+html.as-on .as-main .portal-settings__panel-actions .ps-cancel-btn:hover:not(:disabled) {
+  background: var(--as-surface2);
+}
+
+html.as-on .as-main .portal-settings__panel-actions .portal-settings__save-btn {
+  flex: 0 0 112px;
+  width: 112px;
+  height: 36px;
+  font-size: 13.5px;
+}
+
+/* Branding Cancel and Save: faded and not clickable until a setting differs from the saved one. */
+html.as-on .as-main #btn-cancel-branding.is-clean,
+html.as-on .as-main .portal-settings__panel-actions .ps-cancel-btn.is-clean,
+html.as-on .as-main .portal-settings__panel-actions .portal-settings__save-btn.is-clean {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Test SMS / Test Email: its own card below the settings card, apart from Cancel and Save. */
+.ps-test-card[hidden] {
+  display: none !important;
+}
+
+html.as-on .as-main .ps-test-card {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  background: var(--as-surface);
+  border: 1px solid var(--as-line);
+  border-radius: var(--border-radius);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+html.as-on .as-main .ps-test-card__title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--as-text);
+}
+
+html.as-on .as-main .ps-test-card__hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--as-muted);
+}
+
+html.as-on .as-main .ps-test-card__btn {
+  flex: 0 0 auto;
+  width: auto;
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: var(--btn-radius);
+  background: var(--as-surface);
+  border: 1px solid var(--as-line2);
+  color: var(--as-text);
+}
+
+html.as-on .as-main .ps-test-card__btn:hover:not(:disabled) {
+  background: var(--as-surface2);
+}
+
+html.as-on .as-main .ps-test-card__btn:disabled {
+  opacity: 0.55;
+}
+
+@media (max-width: 600px) {
+  html.as-on .as-main .ps-test-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* One action bar for OTP, Email and Branding: status on the far left, Cancel and Save on the right, pinned to the bottom. */
+html.as-on .as-main .ps-action-bar {
+  position: fixed;
+  bottom: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 32px;
+  background: var(--as-surface);
+  border-top: 1px solid var(--as-line);
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.08);
+}
+html.as-on .as-main .ps-action-bar[hidden] {
+  display: none;
+}
+html.as-on .as-main .ps-action-bar__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+html.as-on .as-main .ps-action-bar__actions {
+  display: flex;
+  gap: 8px;
+}
+html.as-on .as-main .ps-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+html.as-on .as-main .ps-chip::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+html.as-on .as-main .ps-chip[hidden] {
+  display: none;
+}
+html.as-on .as-main .ps-chip--configured {
+  background: #e6f6ec;
+  color: #15803d;
+}
+html.as-on .as-main .ps-chip--not-configured {
+  background: #fdf0e1;
+  color: #b45309;
+}
+html.as-on .as-main .ps-chip--changes {
+  background: var(--as-surface2);
+  color: var(--as-muted);
+}
+html.as-on .as-main .ps-chip--dirty {
+  background: #fff4d6;
+  color: #a16207;
+}
+html.as-on .as-main .ps-action-bar .ps-cancel-btn,
+html.as-on .as-main .ps-action-bar .portal-settings__save-btn {
+  flex: 0 0 112px;
+  width: 112px;
+  height: 36px;
+  font-size: 13.5px;
+}
+html.as-on .as-main .ps-action-bar .ps-cancel-btn.is-clean,
+html.as-on .as-main .ps-action-bar .portal-settings__save-btn.is-clean {
+  opacity: 0.45;
+  pointer-events: none;
+}
+/* The status now lives in the bar, so hide the copy in each card header. */
+html.as-on .as-main .portal-settings__section-header .portal-settings__email-status {
+  display: none;
+}
+/* Keep the last fields clear of the bar. */
+body.ps-has-action-bar .as-main {
+  padding-bottom: 96px;
+}
+
+/* The earlier Cancel and Save styles were scoped to the in-card action rows; give the bar the same look. */
+html.as-on .as-main .ps-action-bar .portal-settings__save-btn {
+  background: var(--as-red);
+  border: 1px solid var(--as-red);
+  color: #fff;
+  font-weight: 700;
+  border-radius: var(--btn-radius);
+}
+html.as-on .as-main .ps-action-bar .portal-settings__save-btn:hover:not(:disabled) {
+  background: #d42a1e;
+  border-color: #d42a1e;
+}
+html.as-on .as-main .ps-action-bar .ps-cancel-btn {
+  background: var(--as-surface);
+  border: 1px solid var(--as-line2);
+  color: var(--as-text);
+  font-weight: 700;
+  border-radius: var(--btn-radius);
+}
+html.as-on .as-main .ps-action-bar .ps-cancel-btn:hover:not(:disabled) {
+  background: var(--as-surface2);
+}
+
+/* Add User (and other red list actions) stay red on hover: the light theme's grey hover rule was more specific. */
+html.as-on .as-main .admin-panel .admin-list-toolbar__actions-inline .btn-brand:hover:not(:disabled),
+html.as-on .as-main .admin-panel .page-heading--row > .btn-brand:hover:not(:disabled),
+html.as-on .as-main .admin-panel .page-heading__cta.btn-brand:hover:not(:disabled) {
+  background: #d42a1e;
+  border-color: #d42a1e;
+  color: #fff;
+}

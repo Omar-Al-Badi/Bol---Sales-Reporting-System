@@ -16,7 +16,7 @@ public static class PortalFeatures
     public const string Documents = "documents";
     public const string DocumentStatistics = "document_statistics";
     public const string PortalSettings = "portal_settings";
-    /// <summary>Signing in to the Daily Sales supervisor site (nss-sales). Execute only.</summary>
+    /// <summary>Signing in to the Daily Sales supervisor app. Execute only.</summary>
     public const string DailySales = "daily_sales";
     /// <summary>Daily Sales staff reports: read = Reporting Status and Monthly Report, write = correct entries.</summary>
     public const string DailySalesReports = "daily_sales_reports";

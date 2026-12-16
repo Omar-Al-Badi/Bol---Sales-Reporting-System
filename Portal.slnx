@@ -7,7 +7,10 @@
     <Project Path="src/Portal.Infrastructure.Migrations.Postgres/Portal.Infrastructure.Migrations.Postgres.csproj" />
     <Project Path="src/Portal.Infrastructure.Migrations.Sqlite/Portal.Infrastructure.Migrations.Sqlite.csproj" />
     <Project Path="src/Portal.Infrastructure.Migrations.SqlServer/Portal.Infrastructure.Migrations.SqlServer.csproj" />
-    <Project DefaultStartup="true" Path="src/Portal.Web/Portal.Web.csproj" />
+    <Project Path="src/Portal.Web.Common/Portal.Web.Common.csproj" />
+    <Project DefaultStartup="true" Path="src/Admin.Web/Admin.Web.csproj" />
+    <Project Path="src/Bol.Web/Bol.Web.csproj" />
+    <Project Path="src/Sales.Web/Sales.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Portal.Tests/Portal.Tests.csproj" />

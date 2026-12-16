@@ -21,11 +21,11 @@ internal sealed record DatabaseSettings(
     bool Encrypt,
     bool TrustServerCertificate,
     string? FilePath,
-    string DataDirectory);
+    string DataDirectory,
+    string SqliteName = "portal");
 
 public static class DatabaseConnectionResolver
 {
-    private const string SqliteBaseName = "portal";
 
     private static readonly string[] KnownProviders =
     [
@@ -50,6 +50,33 @@ public static class DatabaseConnectionResolver
             throw new InvalidOperationException(string.Join(" ", problems));
 
         return new ResolvedDatabase(provider, BuildConnectionString(settings, deploymentMode));
+    }
+
+    /// <summary>
+    /// Another app's database, from <c>ConnectionStrings:Admin</c>, <c>:Bol</c> or <c>:Sales</c> (the same provider as this
+    /// app's). With SQLite and no connection string, it is that app's file in this app's data folder.
+    /// </summary>
+    public static ResolvedDatabase ResolveOtherApp(
+        IConfiguration configuration, DatabaseOptions dbOptions, string deploymentMode, string provider, Infrastructure.PortalApp app)
+    {
+        var configured = configuration.GetConnectionString(app.ToString());
+        if (!string.IsNullOrWhiteSpace(configured))
+            return new ResolvedDatabase(provider, configured);
+        if (provider != DatabaseProviders.Sqlite)
+            throw new InvalidOperationException(
+                $"Set ConnectionStrings:{app} (or ConnectionStrings__{app}) to the {app} app's database.");
+        var path = Path.Combine(dbOptions.DataDirectory, $"{ResolveDatabaseName(app.ToString().ToLowerInvariant(), deploymentMode)}.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        return new ResolvedDatabase(provider, new SqliteConnectionStringBuilder { DataSource = path, Cache = SqliteCacheMode.Shared }.ConnectionString);
+    }
+
+    /// <summary>The same database opened read-only where the provider's connection string can say so (SQLite).
+    /// On the server databases, give the app a login that can only read the directory tables.</summary>
+    public static ResolvedDatabase ReadOnly(ResolvedDatabase database)
+    {
+        if (database.Provider != DatabaseProviders.Sqlite) return database;
+        var builder = new SqliteConnectionStringBuilder(database.ConnectionString) { Mode = SqliteOpenMode.ReadOnly, Cache = SqliteCacheMode.Private };
+        return database with { ConnectionString = builder.ConnectionString };
     }
 
     public static string ResolveProvider(IConfiguration configuration, DatabaseOptions dbOptions)
@@ -126,7 +153,8 @@ public static class DatabaseConnectionResolver
             encrypt,
             trust,
             string.IsNullOrWhiteSpace(raw.FilePath) ? null : raw.FilePath.Trim(),
-            dbOptions.DataDirectory);
+            dbOptions.DataDirectory,
+            string.IsNullOrWhiteSpace(dbOptions.SqliteName) ? "portal" : dbOptions.SqliteName.Trim());
     }
 
     internal static bool TryParseSslMode<TMode>(string value, TMode fallback, out TMode mode)
@@ -292,7 +320,7 @@ public static class DatabaseConnectionResolver
     private static string BuildSqlite(DatabaseSettings settings, string deploymentMode)
     {
         var path = settings.FilePath
-            ?? Path.Combine(settings.DataDirectory, $"{ResolveDatabaseName(SqliteBaseName, deploymentMode)}.db");
+            ?? Path.Combine(settings.DataDirectory, $"{ResolveDatabaseName(settings.SqliteName, deploymentMode)}.db");
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(directory))

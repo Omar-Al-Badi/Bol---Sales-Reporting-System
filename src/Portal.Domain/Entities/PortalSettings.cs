@@ -7,6 +7,9 @@ public class PortalSettings
     public int Id { get; set; } = 1;
     public string CompanyName { get; set; } = PortalConstants.DefaultCompanyName;
     public string CompanyTagline { get; set; } = PortalConstants.DefaultCompanyTagline;
+    /// <summary>The uploaded logo itself, so BoL and Daily Sales can serve it from their copy of the settings.</summary>
+    public byte[]? LogoContent { get; set; }
+    public string? LogoContentType { get; set; }
     public string LogoPath { get; set; } = PortalConstants.DefaultLogoPath;
     public required string UpdatedAt { get; set; }
     public string DocumentEmails { get; set; } = "[]";

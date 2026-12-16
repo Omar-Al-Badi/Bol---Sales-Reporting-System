@@ -42,14 +42,27 @@ public class SalesReportSettings
 {
     public const int SingletonId = 1;
 
+    // The defaults the old Daily Sales app showed (nss_sales_reporting_system), used until a row is saved.
+    public const string DefaultTitle1 = "Al Maha Petroleum Products Marketing Co. SAOG";
+    public const string DefaultTitle2 = "Sales data - Filling Stations - All Values in Liters";
+    public static readonly IReadOnlyList<string> DefaultNotes =
+    [
+        "1. Enter volumes in litres (whole numbers). Leave a cell blank or 0 if no consumption in that category.",
+        "2. Subsidized: Include sales by cash and bank VISA cards to subsidized card holders at local rates",
+        "3. Non-Subsidized: Include sales by cash and bank VISA cards to non-subsidized card holders at international rates",
+        "4. Fuel cards: Include sales to Al Maha - Prepaid and Postpaid fuel cards",
+        "5. Total Sales: Total of Subsidized, Non-subsidized and Fuel cards",
+        "6. Editing of entered data is allowed only for the past 2 days",
+    ];
+
     public int Id { get; set; } = SingletonId;
     public int DeadlineHour { get; set; } = 12;
     /// <summary>How many days after its report date a supervisor can still enter or edit a day.</summary>
     public int EditCutoffDays { get; set; } = 2;
-    public string Title1 { get; set; } = "Sales data - Filling Stations";
-    public string Title2 { get; set; } = "All values in litres";
+    public string Title1 { get; set; } = DefaultTitle1;
+    public string Title2 { get; set; } = DefaultTitle2;
     /// <summary>Excel notes, one per line.</summary>
-    public string Notes { get; set; } = "";
+    public string Notes { get; set; } = string.Join("\n", DefaultNotes);
     public string UpdatedAt { get; set; } = "";
     public string UpdatedBy { get; set; } = "";
 

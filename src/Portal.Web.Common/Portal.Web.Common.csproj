@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!-- What Admin, BoL and Daily Sales share: sign-in and session, branding, the supervisor header menu and app switcher,
+       the Daily Sales rules, and the shared pages, scripts and styles (served from this assembly at the site root). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Portal.Web</RootNamespace>
+    <GenerateEmbeddedFilesManifest>true</GenerateEmbeddedFilesManifest>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Portal.Application\Portal.Application.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure\Portal.Infrastructure.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure.Migrations.MySql\Portal.Infrastructure.Migrations.MySql.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure.Migrations.Postgres\Portal.Infrastructure.Migrations.Postgres.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure.Migrations.Sqlite\Portal.Infrastructure.Migrations.Sqlite.csproj" />
+    <ProjectReference Include="..\Portal.Infrastructure.Migrations.SqlServer\Portal.Infrastructure.Migrations.SqlServer.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DotNetEnv" Version="3.2.0" />
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="8.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Remove="wwwroot\**" />
+    <EmbeddedResource Include="wwwroot\**" />
+  </ItemGroup>
+
+</Project>

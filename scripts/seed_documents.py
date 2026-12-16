@@ -19,9 +19,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_IMAGE = ROOT / "bol-example.png"
-FALLBACK_IMAGE = ROOT / "src/Portal.Web/wwwroot/generic_logo.jpg"
-DEFAULT_SQLITE_DB = ROOT / "src/Portal.Web/data/portal_dev.db"
-DEFAULT_BILLS_DIR = ROOT / "src/Portal.Web/data/uploads/documents"
+FALLBACK_IMAGE = ROOT / "src/Portal.Web.Common/wwwroot/AlMaha-logo.png"
+DEFAULT_SQLITE_DB = ROOT / "data/bol_dev.db"
+DEFAULT_BILLS_DIR = ROOT / "data/bol/documents"
 SEED_SHIPMENT_START = 100000001
 SEED_SHIPMENT_SLOT_COUNT = 10_000
 DEFAULT_STATIONS = [

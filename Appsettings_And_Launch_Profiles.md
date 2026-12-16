@@ -4,6 +4,8 @@ This document explains how `appsettings.json`, the environment overlays, the com
 
 ## File roles
 
+Each app (`src/Admin.Web`, `src/Bol.Web`, `src/Sales.Web`) has its own set of the files below. The repository-root `.env` is read by all three, so keep only settings that are the same for every app there (such as `SECRET_KEY` or `DATABASE_PROVIDER`); a `DATABASE_NAME` or `DATABASE_PORT` in it would point all three apps at one database.
+
 | File | Git | Role |
 |------|-----|------|
 | `appsettings.json` | Committed | Shared, non-secret defaults. `App:DeploymentMode` is `"dev"` so prod is never implicit. |
@@ -45,9 +47,9 @@ The Data Protection key ring for encrypted portal secrets (`smtp_password`, `sms
 
 ## Why `dotnet run` is Development
 
-`dotnet run --project src/Portal.Web` (no `--launch-profile`) is **not** reading only `appsettings.json`.
+`dotnet run --project src/Admin.Web` (no `--launch-profile`; the same holds for `Bol.Web` and `Sales.Web`) is **not** reading only `appsettings.json`.
 
-1. `dotnet run` applies `src/Portal.Web/Properties/launchSettings.json`.
+1. `dotnet run` applies `src/Admin.Web/Properties/launchSettings.json`.
 2. Without `--launch-profile`, it uses the **first** profile (`http`).
 3. That profile sets `ASPNETCORE_ENVIRONMENT=Development`.
 4. The host then loads:
@@ -78,7 +80,7 @@ If the Production overlay is missing, even `ASPNETCORE_ENVIRONMENT=Production` s
 Skip `launchSettings.json` (ASP.NET Core then defaults the environment to Production):
 
 ```bash
-dotnet run --project src/Portal.Web --no-launch-profile
+dotnet run --project src/Admin.Web --no-launch-profile
 ```
 
 That loads `appsettings.json` plus `appsettings.Production.json` if the local file exists. Without a Production overlay (or `DEPLOYMENT_MODE=prod`), `DeploymentMode` stays `"dev"`.
