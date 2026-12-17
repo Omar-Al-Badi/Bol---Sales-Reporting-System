@@ -7,7 +7,7 @@
   // Sales entry: digits only, live totals, and unsaved-change tracking against the saved values.
   const form = document.getElementById('entryForm');
   if (form) {
-    const PALETTE = ['#1e63c9', '#0b8a4a', '#990f3d', '#7a3fb0', '#333'];
+    const PALETTE = ['#1e63c9', '#0b8a4a', '#990f3d', '#7a3fb0', 'var(--diesel, #333)'];
     const inputs = [...form.querySelectorAll('input[data-p]')];
     const tots = [...form.querySelectorAll('[data-tot]')];
     const keys = tots.map(t => t.dataset.tot);
