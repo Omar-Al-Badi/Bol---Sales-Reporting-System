@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "Admin (5280)", "type": "dotnet", "request": "launch", "projectPath": "${workspaceFolder}/src/Admin.Web/Admin.Web.csproj", "launchConfigurationId": "TargetFramework=;http" },
+    { "name": "BoL (5281)", "type": "dotnet", "request": "launch", "projectPath": "${workspaceFolder}/src/Bol.Web/Bol.Web.csproj", "launchConfigurationId": "TargetFramework=;http" },
+    { "name": "Daily Sales (5282)", "type": "dotnet", "request": "launch", "projectPath": "${workspaceFolder}/src/Sales.Web/Sales.Web.csproj", "launchConfigurationId": "TargetFramework=;http" }
+  ],
+  "compounds": [
+    { "name": "All apps (Admin, BoL, Daily Sales)", "configurations": ["Admin (5280)", "BoL (5281)", "Daily Sales (5282)"], "stopAll": true }
+  ]
+}

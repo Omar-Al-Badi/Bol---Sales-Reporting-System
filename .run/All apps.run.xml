@@ -1,0 +1,8 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="All apps (Admin, BoL, Daily Sales)" type="CompoundRunConfigurationType">
+    <toRun name="Admin.Web: http" type="LaunchSettings" />
+    <toRun name="Bol.Web: http" type="LaunchSettings" />
+    <toRun name="Sales.Web: http" type="LaunchSettings" />
+    <method v="2" />
+  </configuration>
+</component>

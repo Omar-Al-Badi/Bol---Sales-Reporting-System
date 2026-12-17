@@ -1,0 +1,10 @@
+[
+  {
+    "Name": "All apps (Admin, BoL, Daily Sales)",
+    "Projects": [
+      { "Path": "src\\Admin.Web\\Admin.Web.csproj", "Action": "Start", "DebugTarget": "http" },
+      { "Path": "src\\Bol.Web\\Bol.Web.csproj", "Action": "Start", "DebugTarget": "http" },
+      { "Path": "src\\Sales.Web\\Sales.Web.csproj", "Action": "Start", "DebugTarget": "http" }
+    ]
+  }
+]

@@ -26,11 +26,15 @@ The shared code is in `src/Portal.Web.Common` (sign-in, branding, theme, the sup
 
 ## Quick start (development)
 
-### Visual Studio
+### Visual Studio, Rider or VS Code
 
-1. Open `Portal.slnx` (not an individual `.csproj`).
-2. Right-click the solution → **Configure Startup Projects** → **Multiple startup projects**, and start **Admin.Web**, **Bol.Web** and **Sales.Web**.
-3. Press **F5**. Admin opens at `http://localhost:5280`, BoL at `http://localhost:5281`, Daily Sales at `http://localhost:5282`.
+Open `Portal.slnx` (or the repository folder in VS Code) and pick the **All apps (Admin, BoL, Daily Sales)** launch profile, then press **F5** or Run. Admin opens at `http://localhost:5280`, BoL at `http://localhost:5281`, Daily Sales at `http://localhost:5282`. Start order doesn't matter.
+
+- **Visual Studio** (17.11 or later): the profile comes from `Portal.slnLaunch`; pick it in the startup dropdown on the toolbar.
+- **Rider**: the profile comes from `.run/All apps.run.xml`; pick it in the run configurations dropdown.
+- **VS Code** (C# Dev Kit): the profile comes from `.vscode/launch.json`; pick it in Run and Debug.
+
+Each profile uses each app's `http` launch profile. To run one app, or another database provider, pick that app's own profile instead.
 
 ### Command line
 
@@ -41,7 +45,7 @@ dotnet run --project src/Bol.Web      # in a second terminal
 dotnet run --project src/Sales.Web    # in a third terminal
 ```
 
-In development all three use the repository's `data/` folder (`Database:DataDirectory` is `../../data`): `admin_dev.db`, `bol_dev.db`, `sales_dev.db`, `keys/`, and `bol/documents` for the bill files. Start Admin first on a new checkout; BoL and Daily Sales wait for its database only on their very first start.
+In development all three use the repository's `data/` folder (`Database:DataDirectory` is `../../data`): `admin_dev.db`, `bol_dev.db`, `sales_dev.db`, `keys/`, and `bol/documents` for the bill files. On a new checkout, starting Admin first is simplest; BoL and Daily Sales wait for its database only on their very first start.
 
 Each app's first build copies its `appsettings.Development.example.json` (for example [Admin's](src/Admin.Web/appsettings.Development.example.json)) to a local `appsettings.Development.json` if that file is missing. The local file is gitignored. The example has **empty passwords** — set `App:SuperadminPassword` (or `SUPERADMIN_PASSWORD`) before the first run, or leave both superadmin username and password empty to use the bootstrap API. For SqlServer / MySql / Postgres, also set the provider password (see [`Containerized_DB_Setup.md`](Containerized_DB_Setup.md)). Startup exits with a clear error if those required fields are still blank.
 
