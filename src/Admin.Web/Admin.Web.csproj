@@ -31,4 +31,8 @@
           Condition="Exists('appsettings.Production.example.json') AND !Exists('appsettings.Production.json')" />
   </Target>
 
+  <ItemGroup>
+    <EmbeddedResource Include="demo-bol.png" LogicalName="DemoSeeder.demo-bol.png" />
+  </ItemGroup>
+
 </Project>

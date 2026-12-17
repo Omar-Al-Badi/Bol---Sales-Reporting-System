@@ -166,11 +166,21 @@
 
   function appendFormActions(form) {
     var actions = document.createElement("div");
-    actions.className = "wizard-actions";
+    actions.className = "wizard-actions as-actions-end";
+    // Cancel does what the form's × does.
+    var cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "btn as-btn-cancel";
+    cancelBtn.textContent = "Cancel";
+    cancelBtn.addEventListener("click", function () {
+      var close = form.querySelector(".admin-item-form__close");
+      if (close) close.click();
+    });
     var saveBtn = document.createElement("button");
     saveBtn.type = "submit";
-    saveBtn.className = "btn btn-primary";
+    saveBtn.className = "btn as-btn-save";
     saveBtn.textContent = "Save";
+    actions.appendChild(cancelBtn);
     actions.appendChild(saveBtn);
     form.appendChild(actions);
   }

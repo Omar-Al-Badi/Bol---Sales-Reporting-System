@@ -9,8 +9,6 @@ builder.Services.AddDailySales(builder.Configuration);
 
 var app = builder.Build();
 await PortalHost.InitializeAsync(app, dotEnv);
-// Development only: demo sales for the fuel stations when Sales:SeedDemo is on and there are no sales yet.
-await DemoSeeder.SeedOnStartupAsync(app);
 
 app.UsePortalCommon();
 app.UseMiddleware<SalesSiteMiddleware>();

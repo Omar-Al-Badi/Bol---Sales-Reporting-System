@@ -10,6 +10,7 @@
     cal: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
     users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+    fuel: '<line x1="3" y1="22" x2="15" y2="22"/><line x1="4" y1="9" x2="14" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
     caret: '<path d="M9 6l6 6-6 6"/>',
@@ -43,18 +44,22 @@
       group: "Administration",
       items: [
         { key: "users", label: "Users & Permissions", icon: "users",
-          sub: "Staff accounts, Fuel Station supervisors, and what each role can do.",
+          sub: "Staff accounts and what each role can do.",
           tabs: [
             { key: "staff", label: "Staff", href: "/admin/users/#staff", feature: "users", count: "/api/admin/users?page=1&page_size=1&kind=staff" },
-            { key: "supervisors", label: "Supervisors", href: "/admin/users/#supervisors", feature: "users", count: "/api/admin/users?page=1&page_size=1&kind=supervisors" },
             { key: "roles", label: "Roles", href: "/admin/app-configuration/?tab=roles", superadmin: true },
           ] },
+        { key: "fuelstations", label: "Fuel Stations", icon: "fuel",
+          sub: "Fuel stations, the products they sell, and their supervisors.",
+          tabs: [
+            { key: "stations", label: "Fuel Stations", href: "/admin/fuel-stations/", feature: "platforms", count: "/api/admin/platforms?page=1&page_size=1" },
+            { key: "products", label: "Products", href: "/admin/products/", feature: "products", count: "/api/admin/products?page=1&page_size=1" },
+            { key: "supervisors", label: "Supervisors", href: "/admin/users/#supervisors", feature: "users", count: "/api/admin/users?page=1&page_size=1&kind=supervisors" },
+          ] },
         { key: "appconfig", label: "App Configuration", icon: "gear",
-          sub: "Company branding for the Bill of Lading and Daily Sales sites, plus products and fuel stations.",
+          sub: "Company branding for the Bill of Lading and Daily Sales sites.",
           tabs: [
             { key: "branding", label: "Branding", href: "/admin/app-configuration/?tab=branding", feature: "portal_settings" },
-            { key: "products", label: "Products", href: "/admin/products/", feature: "products", count: "/api/admin/products?page=1&page_size=1" },
-            { key: "stations", label: "Fuel Stations", href: "/admin/fuel-stations/", feature: "platforms", count: "/api/admin/platforms?page=1&page_size=1" },
           ] },
         { key: "alerts", label: "Alert Settings", icon: "bell",
           sub: "How login codes are sent by SMS, and how Bills of Lading are emailed.",
@@ -116,9 +121,11 @@
     var path = normalizePath(location.pathname);
     var tab = (new URLSearchParams(location.search).get("tab") || "").toLowerCase();
     var hash = (location.hash || "").replace("#", "").toLowerCase();
-    if (path === "/admin/users") return { item: "users", tab: hash === "supervisors" ? "supervisors" : "staff" };
-    if (path === "/admin/products") return { item: "appconfig", tab: "products" };
-    if (path === "/admin/fuel-stations") return { item: "appconfig", tab: "stations" };
+    if (path === "/admin/users") {
+      return hash === "supervisors" ? { item: "fuelstations", tab: "supervisors" } : { item: "users", tab: "staff" };
+    }
+    if (path === "/admin/products") return { item: "fuelstations", tab: "products" };
+    if (path === "/admin/fuel-stations") return { item: "fuelstations", tab: "stations" };
     if (path === "/admin/app-configuration") {
       if (tab === "roles" || tab === "rbac") return { item: "users", tab: "roles" };
       if (tab === "email" || tab === "otp") return { item: "alerts", tab: tab };

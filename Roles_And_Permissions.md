@@ -224,8 +224,9 @@ The Admin app's navigation is a left sidebar (`admin-shell.js`), grouped like th
 |---|---|---|
 | Operations | Bills of Lading | `documents.read` |
 | Sales | Reporting Status, Monthly Report | `daily_sales_reports.read` |
-| Administration | Users & Permissions | Staff and Supervisors (`users.read`; `GET /api/admin/users?kind=staff` or `kind=supervisors` splits password roles from phone/OTP roles), Roles (superadmin only) |
-| Administration | App Configuration | Branding (`portal_settings.read`), Products (`products.read`), Fuel Stations (`platforms.read`) |
+| Administration | Users & Permissions | Staff (`users.read`; `GET /api/admin/users?kind=staff`), Roles (superadmin only) |
+| Administration | Fuel Stations | Fuel Stations (`platforms.read`), Products (`products.read`), Supervisors (`users.read`; `GET /api/admin/users?kind=supervisors` lists phone/OTP roles) |
+| Administration | App Configuration | Branding (`portal_settings.read`) |
 | Administration | Alert Settings | OTP, Email (`portal_settings.read`) |
 | Administration | Report Configuration | `daily_sales_settings.read` |
 

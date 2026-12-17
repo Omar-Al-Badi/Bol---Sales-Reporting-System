@@ -66,3 +66,14 @@ When multiple modal actions share a row, divide its available width evenly
 (two buttons get 50% each, excluding the gap). Use equal flex/grid tracks rather
 than content-based sizing such as `flex: 1 1 auto`. At narrow breakpoints, actions
 may stack and fill the row.
+
+## Shared web files and per-app backups
+
+Files that more than one app uses (scripts, styles, images, the login page shell, the scanner libraries) live in
+`src/Portal.Web.Common/wwwroot`, and every app serves the shared copy first (see `SharedWebRoot.cs`).
+
+- Each app also keeps a backup copy of every shared file it uses in its own `wwwroot`, at the same path, so it keeps
+  working if it is ever split off from the common project.
+- When you change a shared file, copy the change into each app's backup too, so they don't drift apart.
+- A file only one app uses belongs in that app's own `wwwroot`, not in the shared folder.
+- An app never loads files from another app's folder.

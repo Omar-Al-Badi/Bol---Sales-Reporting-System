@@ -71,7 +71,7 @@
     if (!jspdfReadyPromise) {
       jspdfReadyPromise = new Promise(function (resolve, reject) {
         var script = document.createElement("script");
-        script.src = scriptSrc || "/upload-document/jspdf.umd.min.js";
+        script.src = scriptSrc || "/vendor/jspdf.umd.min.js";
         script.onload = function () {
           resolve();
         };

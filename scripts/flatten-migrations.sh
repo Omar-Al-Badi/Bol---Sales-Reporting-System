@@ -8,7 +8,8 @@ EF="${ROOT}/.tools/dotnet-ef"
 
 if [[ ! -x "$EF" ]]; then
   echo "Installing dotnet-ef into ${ROOT}/.tools ..." >&2
-  dotnet tool install dotnet-ef --tool-path "${ROOT}/.tools"
+  # Match the EF Core packages (8.0.11): a newer tool writes the model snapshot to the wrong folder.
+  dotnet tool install dotnet-ef --version 8.0.11 --tool-path "${ROOT}/.tools"
 fi
 
 export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(dirname "$(command -v dotnet)")")}"
@@ -30,6 +31,14 @@ for provider in SqlServer Sqlite MySql Postgres; do
       --output-dir "Migrations/${app}" \
       --namespace "Portal.Infrastructure.Migrations.${provider}.Migrations.${app}"
   done
+  # With no earlier snapshot, EF places the new one in a folder named after its namespace; move it next to its migration.
+  nested="${project}/Portal/Infrastructure/Migrations/${provider}/Migrations"
+  if [[ -d "$nested" ]]; then
+    for app in Admin Bol Sales; do
+      mv "${nested}/${app}/"*ModelSnapshot.cs "${project}/Migrations/${app}/" 2>/dev/null || true
+    done
+    rm -rf "${project}/Portal"
+  fi
 done
 
 echo "Done."

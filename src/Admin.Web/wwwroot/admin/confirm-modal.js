@@ -7,6 +7,7 @@
   var closeBtn = null;
   var leaveBtn = null;
   var confirmBtn = null;
+  var cancelBtn = null;
   var spinnerEl = null;
   var actionsEl = null;
   var overlayEl = null;
@@ -42,6 +43,7 @@
       '<p class="confirm-modal__error" id="admin-confirm-error" role="alert" hidden></p>' +
       "</div>" +
       '<div class="ticket-modal__actions" id="admin-confirm-actions">' +
+      '<button type="button" class="btn as-btn-cancel" id="admin-confirm-cancel" hidden>Cancel</button>' +
       '<button type="button" class="btn btn-outline" id="admin-confirm-leave" hidden></button>' +
       '<button type="button" class="btn btn-outline" id="admin-confirm-confirm"></button>' +
       "</div>" +
@@ -58,6 +60,10 @@
     confirmBtn = document.getElementById("admin-confirm-confirm");
     spinnerEl = document.getElementById("admin-confirm-spinner");
     actionsEl = document.getElementById("admin-confirm-actions");
+    cancelBtn = document.getElementById("admin-confirm-cancel");
+    cancelBtn.addEventListener("click", function () {
+      dismiss();
+    });
     overlayEl = modal.querySelector("[data-confirm-dismiss]");
 
     closeBtn.addEventListener("click", function () {
@@ -94,7 +100,10 @@
     successOutcome = null;
     panel.classList.remove("confirm-modal--success", "confirm-modal--processing");
     actionsEl.hidden = false;
-    actionsEl.classList.remove("ticket-modal__actions--dual");
+    actionsEl.classList.remove("ticket-modal__actions--dual", "as-actions-half");
+    cancelBtn.hidden = true;
+    cancelBtn.disabled = false;
+    confirmBtn.classList.remove("as-btn-save");
     leaveBtn.hidden = true;
     leaveBtn.textContent = "";
     leaveBtn.classList.remove("btn-brand", "btn-primary");
@@ -147,13 +156,18 @@
     spinnerEl.hidden = true;
     errorEl.hidden = true;
     actionsEl.hidden = false;
-    actionsEl.classList.remove("ticket-modal__actions--dual");
+    actionsEl.classList.remove("ticket-modal__actions--dual", "as-actions-half");
+    // Result pop-ups: a disabled Cancel and a red OK, split 50:50 like the delete prompts.
+    actionsEl.classList.add("as-actions-half");
+    cancelBtn.hidden = false;
+    cancelBtn.disabled = true;
     leaveBtn.hidden = true;
     closeBtn.hidden = false;
     confirmBtn.hidden = false;
+    confirmBtn.disabled = false;
     confirmBtn.textContent = options.okLabel || "OK";
-    confirmBtn.classList.remove("btn-outline", "btn-success", "btn-brand");
-    confirmBtn.classList.add("btn-primary");
+    confirmBtn.classList.remove("btn-outline", "btn-success", "btn-brand", "btn-primary");
+    confirmBtn.classList.add("as-btn-save");
     confirmBtn.focus();
   }
 
@@ -181,6 +195,7 @@
 
     isDeleting = true;
     confirmBtn.disabled = true;
+    cancelBtn.disabled = true;
     errorEl.hidden = true;
     errorEl.textContent = "";
 
@@ -189,6 +204,7 @@
         if (!result || !result.ok) {
           isDeleting = false;
           confirmBtn.disabled = false;
+          cancelBtn.disabled = false;
           errorEl.textContent =
             (result && result.data && result.data.error) || "Unable to delete";
           errorEl.hidden = false;
@@ -199,6 +215,7 @@
       .catch(function () {
         isDeleting = false;
         confirmBtn.disabled = false;
+        cancelBtn.disabled = false;
         errorEl.textContent = "Unable to delete";
         errorEl.hidden = false;
       });
@@ -235,6 +252,11 @@
     messageEl.textContent =
       options.message || "Are you sure you want to delete this item? This action cannot be undone.";
     confirmBtn.textContent = options.confirmLabel || "Delete";
+    // White Cancel and red Delete, split 50:50.
+    actionsEl.classList.add("as-actions-half");
+    cancelBtn.hidden = false;
+    confirmBtn.classList.remove("btn-outline");
+    confirmBtn.classList.add("as-btn-save");
 
     previouslyFocused = document.activeElement;
     resolveFn = null;

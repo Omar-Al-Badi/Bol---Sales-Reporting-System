@@ -940,8 +940,15 @@
                   <tbody></tbody>
                 </table>
               </div>
-              <div class="portal-settings__panel-actions wizard-actions">
-                <button type="button" class="btn btn-brand" id="btn-role-save">Save</button>
+              <!-- Same sticky bar as the other settings tabs. -->
+              <div class="ps-action-bar ps-roles-bar" id="ps-roles-bar">
+                <div class="ps-action-bar__status">
+                  <span class="ps-chip ps-chip--changes" id="ps-roles-chip-changes">No changes</span>
+                </div>
+                <div class="ps-action-bar__actions">
+                  <button type="button" class="btn btn-secondary ps-cancel-btn is-clean" id="btn-role-cancel">Cancel</button>
+                  <button type="button" class="btn btn-brand portal-settings__save-btn is-clean" id="btn-role-save">Save</button>
+                </div>
               </div>
             </section>
           </div>
@@ -1002,7 +1009,7 @@
           ></p>
         </div>
         <div class="ticket-modal__actions">
-          <button type="button" class="btn btn-outline" id="btn-confirm-test-sms">
+          <button type="button" class="btn as-btn-save" id="btn-confirm-test-sms">
             Send
           </button>
         </div>
@@ -1067,7 +1074,7 @@
           ></p>
         </div>
         <div class="ticket-modal__actions">
-          <button type="button" class="btn btn-outline" id="btn-confirm-test-email">
+          <button type="button" class="btn as-btn-save" id="btn-confirm-test-email">
             Send
           </button>
         </div>
@@ -1108,8 +1115,9 @@
           </div>
           <p class="form-error confirm-modal__error" id="role-name-modal-error" role="alert" hidden></p>
         </div>
-        <div class="ticket-modal__actions">
-          <button type="button" class="btn btn-brand" id="btn-confirm-role-name">
+        <div class="ticket-modal__actions as-actions-half">
+          <button type="button" class="btn as-btn-cancel" id="btn-cancel-role-name">Cancel</button>
+          <button type="button" class="btn as-btn-save" id="btn-confirm-role-name">
             Create Role
           </button>
         </div>
@@ -1144,7 +1152,7 @@
           </p>
         </div>
         <div class="ticket-modal__actions">
-          <button type="button" class="btn btn-brand" id="btn-confirm-role-save">
+          <button type="button" class="btn as-btn-save" id="btn-confirm-role-save">
             Save Changes
           </button>
         </div>

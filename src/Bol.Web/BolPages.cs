@@ -16,7 +16,7 @@ namespace Portal.Web.Bol;
 /// </summary>
 public class BolPagesMiddleware(RequestDelegate next, IOptions<SitesOptions> sites)
 {
-    private static readonly string[] PageFolders = ["/login/", "/upload-document/", "/shared/"];
+    private static readonly string[] PageFolders = ["/login/", "/upload-document/", "/shared/", "/vendor/"];
 
     private static readonly HashSet<string> Api = new(StringComparer.OrdinalIgnoreCase)
     {

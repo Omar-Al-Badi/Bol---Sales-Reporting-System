@@ -48,8 +48,8 @@
     <script src="/admin/admin.js" defer></script>
     <script src="/admin/products/products.js" defer></script>
     <script src="/admin/fuel-stations/fuel-stations.js" defer></script>
-    <script async src="/upload-document/opencv.js"></script>
-    <script src="/upload-document/jscanify.min.js" defer></script>
+    <script async src="/vendor/opencv.js"></script>
+    <script src="/vendor/jscanify.min.js" defer></script>
     <script src="/shared/document-image.js" defer></script>
     <script src="/admin/documents/documents.js" defer></script>
     <script src="/admin/sales/sales.js" defer></script>
@@ -437,7 +437,15 @@
             <input type="month" class="form-control" id="sales-month-month" aria-label="Month" />
             <button type="button" class="btn btn-secondary btn-icon btn-icon-square" id="sales-month-next" aria-label="Next month" title="Next month">&rsaquo;</button>
           </div>
-          <select class="form-control sales-station-select" id="sales-month-station" aria-label="Fuel station"></select>
+          <!-- Type to search fuel stations; the hidden select keeps the chosen value. -->
+          <div class="sales-station-picker" id="sales-station-picker">
+            <input type="text" class="form-control sales-station-picker__input" id="sales-month-station-search"
+              role="combobox" aria-label="Fuel station" aria-autocomplete="list" aria-expanded="false"
+              aria-controls="sales-month-station-list" autocomplete="off" spellcheck="false">
+            <svg class="sales-station-picker__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <ul class="sales-station-picker__list" id="sales-month-station-list" role="listbox" hidden></ul>
+            <select class="sales-station-select" id="sales-month-station" aria-hidden="true" tabindex="-1" hidden></select>
+          </div>
           <a class="btn btn-brand sales-export admin-file-btn" id="sales-month-export" href="#">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -503,10 +511,15 @@
             <div class="sales-preview__sheet" id="sales-preview"></div>
           </div>
           <p class="sales-settings__meta" id="sales-settings-meta"></p>
-          <p class="sales-settings__dirty is-saved" id="sales-settings-dirty" aria-live="polite">All changes saved</p>
-          <div class="sales-settings__actions">
-            <button type="button" class="btn btn-secondary" id="sales-settings-cancel" disabled>Cancel</button>
-            <button type="submit" class="btn btn-brand" id="sales-settings-save">Save</button>
+          <!-- Same sticky bar as App Configuration and Alert Settings: status on the left, Cancel and Save on the right. -->
+          <div class="ps-action-bar sales-settings__bar" id="sales-settings-bar">
+            <div class="ps-action-bar__status">
+              <span class="ps-chip ps-chip--changes" id="sales-settings-dirty" aria-live="polite">No changes</span>
+            </div>
+            <div class="sales-settings__actions">
+              <button type="button" class="btn btn-secondary" id="sales-settings-cancel" disabled>Cancel</button>
+              <button type="submit" class="btn btn-brand" id="sales-settings-save">Save</button>
+            </div>
           </div>
         </form>
       </section>
@@ -528,9 +541,9 @@
           <div class="sales-entry__total">Total all products <b id="sales-entry-total">0 L</b></div>
           <div class="confirm-modal__error" id="sales-entry-error" hidden></div>
         </div>
-        <div class="ticket-modal__actions">
-          <button type="button" class="btn btn-secondary" data-sales-entry-close>Cancel</button>
-          <button type="submit" class="btn btn-secondary" id="sales-entry-save">Save</button>
+        <div class="ticket-modal__actions as-actions-end">
+          <button type="button" class="btn as-btn-cancel" data-sales-entry-close>Cancel</button>
+          <button type="submit" class="btn as-btn-save" id="sales-entry-save">Save</button>
         </div>
       </form>
     </div>

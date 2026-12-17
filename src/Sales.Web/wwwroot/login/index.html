@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-light-gradient-style="intense" data-default-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Supervisor login - al Maha Petroleum Products Marketing Company" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Log in | al Maha Petroleum Products Marketing Company</title>
+    <link rel="icon" href="/almaha-logo-icon.png" type="image/png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../internal_systems.css" />
+    <script>
+      (function () {
+        try {
+          var stored =
+            localStorage.getItem("bol-theme");
+          var theme =
+            stored === "light" || stored === "dark"
+              ? stored
+              : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
+    <script src="../theme.js" defer></script>
+    <script src="../gradient-color.js" defer></script>
+    <script src="../portal-branding.js" defer></script>
+    <script src="../field-errors.js" defer></script>
+    <script src="../phone-input.js" defer></script>
+    <script src="../api-fetch.js" defer></script>
+    <script src="../portal-authz.js" defer></script>
+    <script src="./login.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header__inner">
+        <img
+          class="site-header__logo"
+          src="/AlMaha-logo.png"
+          alt="al Maha Petroleum Products Marketing Company"
+          width="120"
+          height="40"
+          decoding="async"
+        />
+        <div class="site-header__brand">
+          <div class="site-header__brand-text">
+            <div class="site-header__title">al Maha Petroleum Products Marketing Company</div>
+            <div class="site-header__subtitle">Bill of Lading Automation</div>
+          </div>
+        </div>
+        <div class="site-header__actions">
+          <div class="site-header__utilities">
+            <button
+              type="button"
+              class="theme-toggle"
+              id="theme-toggle"
+              aria-label="Toggle Theme"
+              title="Toggle Theme"
+            >
+              <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+                </svg>
+              </span>
+              <span class="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 14.5A8.5 8.5 0 0 1 9.5 3 7 7 0 1 0 21 14.5z" />
+                </svg>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="container login-page">
+      <div class="page-heading">
+        <div class="site-header__title">al Maha Petroleum Products Marketing Company</div>
+        <div class="site-header__tagline">With you everywhere</div>
+      </div>
+
+      <form class="form-panel login-form" id="supervisor-login-form" novalidate>
+        <div class="login-form__section">
+          <img
+            class="login-form__logo"
+            src="/AlMaha-logo.png"
+            alt="al Maha Petroleum Products Marketing Company"
+            width="240"
+            height="80"
+            decoding="async"
+          />
+          <h2 class="login-form__section-title">Supervisor Login</h2>
+        </div>
+        <div class="form-group" id="supervisor-phone-group">
+          <label class="form-label" for="phone-number">Phone Number <span class="required">*</span></label>
+          <div class="form-field-slot">
+            <div data-phone-input>
+              <input
+                class="form-control"
+                type="tel"
+                id="phone-number"
+                name="phoneNumber"
+                autocomplete="tel"
+                inputmode="tel"
+                aria-describedby="supervisor-phone-error"
+                required
+              />
+            </div>
+            <span
+              class="form-field-error"
+              id="supervisor-phone-error"
+              role="alert"
+              hidden
+            ></span>
+          </div>
+        </div>
+        <div class="wizard-actions">
+          <button type="button" class="btn btn-outline" id="btn-send-otp">Send OTP</button>
+        </div>
+      </form>
+    </main>
+
+    <div class="ticket-modal" id="otp-modal" hidden>
+      <div class="ticket-modal__overlay" data-close-otp-modal></div>
+      <div class="ticket-modal__panel ticket-modal__panel--confirm" role="dialog" aria-modal="true" aria-labelledby="otp-modal-title">
+        <div class="ticket-modal__header">
+          <div class="ticket-modal__heading">
+            <h2 class="ticket-modal__title" id="otp-modal-title">Enter OTP</h2>
+          </div>
+          <button type="button" class="confirm-modal__close" id="btn-close-otp-modal" aria-label="Close">×</button>
+        </div>
+        <div class="ticket-modal__body">
+          <p class="confirm-modal__message" id="otp-modal-message">
+            Enter the OTP sent to your phone number.
+          </p>
+          <div class="form-group login-otp-form__group">
+            <div class="login-otp-form__label-row">
+              <label class="form-label" for="otp-code">OTP <span class="required">*</span></label>
+              <span
+                class="login-otp-form__countdown"
+                id="otp-countdown"
+                aria-live="polite"
+                aria-atomic="true"
+              ></span>
+            </div>
+            <div class="form-field-slot">
+              <input
+                class="form-control login-otp-form__input"
+                type="text"
+                id="otp-code"
+                name="otp"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                aria-describedby="error-otp-code"
+              />
+              <span
+                class="form-field-error"
+                id="error-otp-code"
+                role="alert"
+                hidden
+              ></span>
+            </div>
+          </div>
+          <div class="form-error login-form__error" id="otp-error" role="alert"></div>
+          <div class="wizard-actions">
+            <button type="button" class="btn btn-outline" id="btn-verify-otp">Verify OTP</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

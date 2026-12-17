@@ -2047,8 +2047,6 @@ public sealed class DatabaseBootstrapService(
             return;
         }
 
-        var provider = DatabaseConnectionResolver.ResolveProvider(configuration, dbOptions.Value);
-        await PortalSettingsGradientSchemaUpgrader.UpgradeIfNeededAsync(admin, provider, ct);
         await EnsurePortalSettingsAsync(ct);
         await PortalSettingsSecretsUpgrader.UpgradeIfNeededAsync(admin, secretProtector, ct);
         await roleCatalog.SeedMissingAsync(ct);

@@ -24,6 +24,9 @@ builder.Services.AddDailySalesCore(builder.Configuration);
 
 var app = builder.Build();
 await PortalHost.InitializeAsync(app, dotEnv);
+// Development only: demo data for the Sales:Demo* switches. Admin owns the directory, so it seeds here, and it sets up
+// the BoL and Daily Sales tables first so the order the apps start in doesn't matter.
+await DemoSeeder.SeedOnStartupAsync(app);
 
 var rewrite = new RewriteOptions()
     // Supervisors sign in on the BoL and Daily Sales apps; this app keeps the staff login.

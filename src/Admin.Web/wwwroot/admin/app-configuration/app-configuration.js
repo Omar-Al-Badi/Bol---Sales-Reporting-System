@@ -1163,7 +1163,7 @@
       return;
     }
     // The action bar sits outside the form, so query the whole document.
-    document.querySelectorAll(".portal-settings__save-btn").forEach(function (btn) {
+    document.querySelectorAll("#ps-action-bar .portal-settings__save-btn").forEach(function (btn) {
       btn.disabled = disabled;
     });
   }
@@ -1242,8 +1242,25 @@
     return null;
   }
 
+  // Roles bar: Cancel and Save fade until the open role has unsaved changes.
+  function setRolesDirty(value) {
+    rolesDirty = !!value;
+    updateRolesBar();
+  }
+
+  function updateRolesBar() {
+    var chip = document.getElementById("ps-roles-chip-changes");
+    if (chip) {
+      chip.textContent = rolesDirty ? "Unsaved changes" : "No changes";
+      chip.classList.toggle("ps-chip--dirty", rolesDirty);
+    }
+    document.querySelectorAll("#btn-role-cancel, #btn-role-save").forEach(function (btn) {
+      btn.classList.toggle("is-clean", !rolesDirty);
+    });
+  }
+
   function markRolesDirty() {
-    if (!rolesSuppressDirty) rolesDirty = true;
+    if (!rolesSuppressDirty) setRolesDirty(true);
   }
 
   function getRoleLoginMethod() {
@@ -1453,7 +1470,7 @@
       return;
     }
     selectedRoleSlug = slug || "";
-    rolesDirty = false;
+    setRolesDirty(false);
     renderRolesList();
     fillRoleEditor(selectedRole());
   }
@@ -1479,7 +1496,7 @@
     if (!rolesDirty) return Promise.resolve(true);
     var role = selectedRole();
     if (!role) {
-      rolesDirty = false;
+      setRolesDirty(false);
       return Promise.resolve(true);
     }
     if (rolesSaving) return Promise.resolve(false);
@@ -1518,7 +1535,7 @@
           return entry.slug === updated.slug ? updated : entry;
         });
         selectedRoleSlug = updated.slug;
-        rolesDirty = false;
+        setRolesDirty(false);
         renderRolesList();
         fillRoleEditor(updated);
         if (
@@ -1529,7 +1546,7 @@
           window.__ADMIN_ACTOR__.permissions = updated.permissions;
         }
       } else {
-        rolesDirty = false;
+        setRolesDirty(false);
       }
       if (!options.silent) setStatus("Role saved.");
       return true;
@@ -1648,7 +1665,7 @@
             return (a.display_name || "").localeCompare(b.display_name || "");
           });
           closeRoleNameModal();
-          rolesDirty = false;
+          setRolesDirty(false);
           selectRole(created.slug, { force: true });
           setStatus(isClone ? "Role cloned." : "Role created.");
         }
@@ -1679,7 +1696,7 @@
         rolesList = rolesList.filter(function (entry) {
           return entry.slug !== role.slug;
         });
-        rolesDirty = false;
+        setRolesDirty(false);
         selectRole(rolesList.length ? rolesList[0].slug : "", { force: true });
         setStatus("Role deleted.");
         return true;
@@ -3361,7 +3378,7 @@
   function updateBrandingDirty() {
     if (!form || brandingSnapshot === null) return;
     var dirty = brandingState() !== brandingSnapshot;
-    document.querySelectorAll(".ps-cancel-btn, .portal-settings__save-btn").forEach(function (btn) {
+    document.querySelectorAll("#ps-action-bar .ps-cancel-btn, #ps-action-bar .portal-settings__save-btn").forEach(function (btn) {
       btn.classList.toggle("is-clean", !dirty);
     });
     var changes = document.getElementById("ps-chip-changes");
@@ -3392,11 +3409,15 @@
     var tabName = activePanel ? activePanel.id.replace("ps-panel-", "") : "";
     var show = tabName === "otp" || tabName === "email" || tabName === "branding";
     bar.hidden = !show;
-    document.body.classList.toggle("ps-has-action-bar", show);
     var main = document.querySelector(".as-main");
-    if (main && show) {
-      bar.style.left = main.getBoundingClientRect().left + "px";
+    var rolesBar = document.getElementById("ps-roles-bar");
+    var rolesShown = tabName === "roles";
+    if (main && (show || rolesShown)) {
+      var left = main.getBoundingClientRect().left + "px";
+      bar.style.left = left;
+      if (rolesBar) rolesBar.style.left = left;
     }
+    document.body.classList.toggle("ps-has-action-bar", show || rolesShown);
     var config = document.getElementById("ps-chip-config");
     if (config) {
       var pill = activePanel && activePanel.querySelector(".portal-settings__email-status");
@@ -3785,6 +3806,16 @@
     });
   }
 
+  var btnRoleCancel = document.getElementById("btn-role-cancel");
+  if (btnRoleCancel) {
+    btnRoleCancel.addEventListener("click", function () {
+      // Put the open role back to its saved values.
+      setStatus("");
+      setRolesDirty(false);
+      fillRoleEditor(selectedRole());
+    });
+  }
+
   if (btnCloseRoleSaveConfirm) {
     btnCloseRoleSaveConfirm.addEventListener("click", closeRoleSaveConfirmModal);
   }
@@ -3810,6 +3841,10 @@
 
   if (btnCloseRoleNameModal) {
     btnCloseRoleNameModal.addEventListener("click", closeRoleNameModal);
+  }
+  var btnCancelRoleName = document.getElementById("btn-cancel-role-name");
+  if (btnCancelRoleName) {
+    btnCancelRoleName.addEventListener("click", closeRoleNameModal);
   }
   if (btnConfirmRoleName) {
     btnConfirmRoleName.addEventListener("click", submitRoleNameModal);
@@ -4103,7 +4138,7 @@
       }
 
       // Cancel on Branding discards unsaved edits by loading the saved settings again.
-      document.querySelectorAll(".ps-cancel-btn").forEach(function (cancelBtn) {
+      document.querySelectorAll("#ps-action-bar .ps-cancel-btn").forEach(function (cancelBtn) {
         cancelBtn.addEventListener("click", function () {
           setStatus("");
           loadSettings();

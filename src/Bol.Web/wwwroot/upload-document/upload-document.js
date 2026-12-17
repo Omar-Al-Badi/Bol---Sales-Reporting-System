@@ -1664,7 +1664,7 @@
     if (!jspdfReadyPromise) {
       jspdfReadyPromise = new Promise(function (resolve, reject) {
         var script = document.createElement("script");
-        script.src = "/upload-document/jspdf.umd.min.js";
+        script.src = "/vendor/jspdf.umd.min.js";
         script.onload = resolve;
         script.onerror = function () {
           reject(new Error("PDF library failed to load."));

@@ -20,7 +20,8 @@ EF="${ROOT}/.tools/dotnet-ef"
 
 if [[ ! -x "$EF" ]]; then
   echo "Installing dotnet-ef into ${ROOT}/.tools ..." >&2
-  dotnet tool install dotnet-ef --tool-path "${ROOT}/.tools"
+  # Match the EF Core packages (8.0.11): a newer tool writes the model snapshot to the wrong folder.
+  dotnet tool install dotnet-ef --version 8.0.11 --tool-path "${ROOT}/.tools"
 fi
 
 export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(dirname "$(command -v dotnet)")")}"

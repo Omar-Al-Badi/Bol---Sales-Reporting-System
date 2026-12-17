@@ -407,6 +407,7 @@
             esc(s.code + " - " + s.name) + "</option>";
         })
         .join("");
+    syncStationPicker();
     monthEls.exportLink.href =
       "/api/admin/sales/month/export?month=" + encodeURIComponent(d.month) +
       (monthStation ? "&station=" + encodeURIComponent(monthStation) : "");
@@ -486,6 +487,118 @@
       "</tbody><tfoot>" + foot + "</tfoot></table></div>";
   }
 
+  /* ---------- Searchable fuel station picker ---------- */
+
+  var picker = { input: null, list: null, select: null, matches: [], active: -1 };
+
+  function stationOptions() {
+    return Array.prototype.map.call(picker.select.options, function (o) {
+      return { value: o.value, label: o.textContent };
+    });
+  }
+
+  function syncStationPicker() {
+    if (!picker.input) return;
+    var opt = picker.select.options[picker.select.selectedIndex];
+    picker.input.value = opt ? opt.textContent : "";
+  }
+
+  function renderStationList(query) {
+    var q = (query || "").trim().toLowerCase();
+    picker.matches = stationOptions().filter(function (o) {
+      return !q || o.value === "" || o.label.toLowerCase().indexOf(q) !== -1;
+    });
+    if (q) {
+      // With a search typed, "All fuel stations" stays last so the matches come first.
+      picker.matches.sort(function (a, b) { return (a.value === "") - (b.value === ""); });
+    }
+    picker.active = picker.matches.length ? 0 : -1;
+    var stationHits = picker.matches.filter(function (o) { return o.value !== ""; }).length;
+    picker.list.innerHTML =
+      (q && !stationHits ? '<li class="sales-station-picker__empty">No fuel station matches</li>' : "") +
+      picker.matches.map(function (o, i) {
+        return '<li role="option" id="sales-station-opt-' + i + '" data-index="' + i + '" class="' +
+          (o.value === picker.select.value ? "is-selected " : "") + (i === picker.active ? "is-active" : "") +
+          '" aria-selected="' + (o.value === picker.select.value) + '">' + esc(o.label) + "</li>";
+      }).join("");
+    updateActiveOption();
+  }
+
+  function updateActiveOption() {
+    Array.prototype.forEach.call(picker.list.querySelectorAll("[role=option]"), function (li) {
+      li.classList.toggle("is-active", Number(li.getAttribute("data-index")) === picker.active);
+    });
+    picker.input.setAttribute("aria-activedescendant", picker.active >= 0 ? "sales-station-opt-" + picker.active : "");
+    var activeEl = picker.list.querySelector(".is-active");
+    if (activeEl) activeEl.scrollIntoView({ block: "nearest" });
+  }
+
+  function openStationList() {
+    renderStationList("");
+    picker.list.hidden = false;
+    picker.input.setAttribute("aria-expanded", "true");
+  }
+
+  function closeStationList() {
+    picker.list.hidden = true;
+    picker.input.setAttribute("aria-expanded", "false");
+    syncStationPicker();
+  }
+
+  function chooseStation(index) {
+    var o = picker.matches[index];
+    if (!o) return;
+    closeStationList();
+    if (o.value !== picker.select.value) {
+      picker.select.value = o.value;
+      picker.select.dispatchEvent(new Event("change"));
+    }
+    syncStationPicker();
+  }
+
+  function initStationPicker() {
+    picker.input = document.getElementById("sales-month-station-search");
+    picker.list = document.getElementById("sales-month-station-list");
+    picker.select = monthEls.station;
+    if (!picker.input || !picker.list || !picker.select) return;
+    picker.input.addEventListener("focus", function () {
+      picker.input.select();
+      openStationList();
+    });
+    picker.input.addEventListener("input", function () {
+      picker.list.hidden = false;
+      picker.input.setAttribute("aria-expanded", "true");
+      renderStationList(picker.input.value);
+    });
+    picker.input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (picker.list.hidden) openStationList();
+        var n = picker.matches.length;
+        if (!n) return;
+        picker.active = (picker.active + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+        updateActiveOption();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (!picker.list.hidden) chooseStation(picker.active);
+      } else if (e.key === "Escape") {
+        closeStationList();
+        picker.input.blur();
+      }
+    });
+    picker.input.addEventListener("blur", function () {
+      // Let a click on an option land before the list closes.
+      setTimeout(closeStationList, 150);
+    });
+    picker.list.addEventListener("mousedown", function (e) {
+      var li = e.target.closest("[role=option]");
+      if (!li) return;
+      e.preventDefault();
+      chooseStation(Number(li.getAttribute("data-index")));
+      picker.input.blur();
+    });
+  }
+
   function initMonth() {
     monthEls = {
       status: document.getElementById("sales-month-status"),
@@ -517,6 +630,7 @@
       monthStation = monthEls.station.value;
       loadMonth();
     });
+    initStationPicker();
   }
 
   /* ---------- Settings ---------- */
@@ -569,10 +683,19 @@
     var canWrite = can("daily_sales_settings", "write");
     settingsEls.save.disabled = !dirty || !canWrite;
     settingsEls.cancel.disabled = !dirty || !canWrite;
-    settingsEls.dirty.textContent = dirty ? "Unsaved changes" : "All changes saved";
-    settingsEls.dirty.classList.toggle("is-saved", !dirty);
+    settingsEls.dirty.textContent = dirty ? "Unsaved changes" : "No changes";
+    settingsEls.dirty.classList.toggle("ps-chip--dirty", dirty);
     settingsEls.dirty.hidden = !canWrite;
+    placeSettingsBar();
   }
+
+  // The bar is fixed to the bottom of the screen; line its left edge up with the main area beside the sidebar.
+  function placeSettingsBar() {
+    var bar = document.getElementById("sales-settings-bar");
+    var main = document.querySelector(".as-main");
+    if (bar && main) bar.style.left = main.getBoundingClientRect().left + "px";
+  }
+  window.addEventListener("resize", placeSettingsBar);
 
   function applySettings(d) {
     settingsEls.deadline.value = String(d.deadline_hour);
