@@ -457,3 +457,4 @@
   background: rgba(255, 255, 255, 0.2);
   color: #fff;
 }
+.sales-kpi__value--empty{color:var(--as-faint)}

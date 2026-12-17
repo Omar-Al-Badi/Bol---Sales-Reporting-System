@@ -861,8 +861,71 @@
     };
   }
 
+
+  /* ---------- load-problem card ----------
+     Shown in place of a page's content when its data can't load. The server says what went wrong (problem.kind,
+     title, message, database, file, reference, time); an older plain { error } still gets a card. */
+  var PROBLEM_ICONS = {
+    database:
+      '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></svg>',
+    warning:
+      '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+  };
+  var PROBLEM_LABELS = {
+    not_set_up: "Database not set up",
+    unreachable: "Can't connect to the database",
+    timeout: "Database didn't answer in time",
+    unexpected: "Unexpected server error",
+  };
+
+  function formatProblemTime(iso) {
+    var d = iso ? new Date(iso) : new Date();
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function renderProblem(container, data, opts) {
+    if (!container) return;
+    opts = opts || {};
+    data = data || {};
+    var p = data.problem || {
+      kind: "unexpected",
+      title: opts.fallbackTitle || "Couldn't load this page",
+      message: data.error || "Something went wrong. Try again in a moment.",
+    };
+    var isDb = p.kind && p.kind !== "unexpected";
+    var rows = [["Problem", PROBLEM_LABELS[p.kind] || "Unexpected server error"]];
+    if (p.database) rows.push(["Database", p.database + (p.file ? " (" + p.file + ")" : "")]);
+    if (p.reference) rows.push(["Reference", p.reference]);
+    rows.push(["Time", formatProblemTime(p.time)]);
+    container.innerHTML =
+      '<div class="load-problem" role="alert">' +
+      '<div class="load-problem__icon' + (isDb ? " load-problem__icon--db" : "") + '">' + (isDb ? PROBLEM_ICONS.database : PROBLEM_ICONS.warning) + "</div>" +
+      '<h3 class="load-problem__title">' + escapeHtml(p.title || "Couldn't load this page") + "</h3>" +
+      '<p class="load-problem__message">' + escapeHtml(p.message || "") + "</p>" +
+      '<div class="load-problem__actions">' +
+      '<button type="button" class="btn as-btn-cancel" data-problem-retry>Try again</button>' +
+      '<button type="button" class="btn as-btn-save" data-problem-details aria-expanded="false">Technical details</button>' +
+      "</div>" +
+      '<dl class="load-problem__details" hidden>' +
+      rows.map(function (r) { return "<dt>" + escapeHtml(r[0]) + "</dt><dd>" + escapeHtml(r[1]) + "</dd>"; }).join("") +
+      "</dl></div>";
+    var retry = container.querySelector("[data-problem-retry]");
+    var details = container.querySelector("[data-problem-details]");
+    var panel = container.querySelector(".load-problem__details");
+    retry.addEventListener("click", function () {
+      retry.disabled = true;
+      Promise.resolve(opts.onRetry && opts.onRetry()).then(function () { retry.disabled = false; }, function () { retry.disabled = false; });
+    });
+    details.addEventListener("click", function () {
+      panel.hidden = !panel.hidden;
+      details.setAttribute("aria-expanded", String(!panel.hidden));
+    });
+  }
+
   window.AdminShared = {
     api: api,
+    renderProblem: renderProblem,
     escapeHtml: escapeHtml,
     roleLabel: roleLabel,
     userDisplayName: userDisplayName,

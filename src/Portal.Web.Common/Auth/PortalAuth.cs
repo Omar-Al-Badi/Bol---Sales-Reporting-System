@@ -267,13 +267,16 @@ public class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiExceptionMi
                 return;
             }
 
-            logger.LogError(ex, "Unhandled API exception for {Path}", context.Request.Path);
+            var reference = ApiProblems.NewReference();
+            logger.LogError(ex, "Unhandled API exception for {Path} (reference {Reference})", context.Request.Path, reference);
             if (context.Response.HasStarted)
                 throw;
 
-            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            var env = context.RequestServices.GetRequiredService<IWebHostEnvironment>();
+            var problem = ApiProblems.Describe(ex, context, reference, env.IsDevelopment());
+            context.Response.StatusCode = ApiProblems.StatusFor(problem);
             context.Response.ContentType = "application/json; charset=utf-8";
-            await context.Response.WriteAsJsonAsync(new ApiError("An unexpected error occurred."));
+            await context.Response.WriteAsJsonAsync(new ApiProblemResponse(problem.Title, problem));
         }
     }
 }

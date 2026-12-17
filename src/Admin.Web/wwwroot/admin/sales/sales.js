@@ -42,6 +42,28 @@
     el.classList.toggle("is-error", !!isError);
   }
 
+  function kpiPlaceholders(labels) {
+    return labels
+      .map(function (l) {
+        return '<div class="sales-kpi"><div class="sales-kpi__label">' + esc(l) + '</div><div class="sales-kpi__value sales-kpi__value--empty">&mdash;</div></div>';
+      })
+      .join("");
+  }
+
+  // Swap a screen's content for the load-problem card, grey out its controls, and keep Try again wired to reload.
+  function showLoadProblem(els, panelId, result, title, labels, retry) {
+    setStatus(els.status, "");
+    els.kpis.innerHTML = kpiPlaceholders(labels);
+    var toolbar = document.querySelector("#" + panelId + " .sales-toolbar");
+    if (toolbar) toolbar.classList.add("is-load-blocked");
+    shared.renderProblem(els.table, result.data, { fallbackTitle: title, onRetry: retry });
+  }
+
+  function clearLoadProblem(panelId) {
+    var toolbar = document.querySelector("#" + panelId + " .sales-toolbar");
+    if (toolbar) toolbar.classList.remove("is-load-blocked");
+  }
+
   function badge(state, label) {
     return '<span class="admin-table__badge ' + (BADGE[state] || "") + '">' + esc(label) + "</span>";
   }
@@ -101,9 +123,15 @@
     setStatus(statusEls.status, "Loading...");
     return api("/api/admin/sales/status" + q).then(function (result) {
       if (!result.ok) {
+        if (result.status >= 500) {
+          showLoadProblem(statusEls, "panel-sales-status", result, "Couldn't load the reporting status",
+            ["Reported", "Litres Reported", "Due By"], loadStatus);
+          return;
+        }
         setStatus(statusEls.status, result.data.error || "Unable to load the reporting status", true);
         return;
       }
+      clearLoadProblem("panel-sales-status");
       setStatus(statusEls.status, "");
       statusData = result.data;
       statusDate = statusData.date;
@@ -385,9 +413,16 @@
     setStatus(monthEls.status, "Loading...");
     return api("/api/admin/sales/month" + qs).then(function (result) {
       if (!result.ok) {
+        if (result.status >= 500) {
+          if (monthEls.mix) monthEls.mix.hidden = true;
+          showLoadProblem(monthEls, "panel-sales-month", result, "Couldn't load the monthly report",
+            ["Litres This Month", "Reported"], loadMonth);
+          return;
+        }
         setStatus(monthEls.status, result.data.error || "Unable to load the monthly report", true);
         return;
       }
+      clearLoadProblem("panel-sales-month");
       setStatus(monthEls.status, "");
       renderMonth(result.data);
     });

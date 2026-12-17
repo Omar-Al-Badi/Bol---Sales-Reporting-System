@@ -292,8 +292,11 @@
       confirmBtn.classList.add("btn-brand");
       actionsEl.classList.add("ticket-modal__actions--dual");
     } else {
+      // White Cancel and red action, split 50:50, like the delete prompts.
+      actionsEl.classList.add("as-actions-half");
+      cancelBtn.hidden = false;
       confirmBtn.classList.remove("btn-outline");
-      confirmBtn.classList.add("btn-primary");
+      confirmBtn.classList.add("as-btn-save");
     }
 
     previouslyFocused = document.activeElement;

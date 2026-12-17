@@ -1612,3 +1612,17 @@ html.as-on #products-list:has(.admin-item--form) {
   flex: 0 0 auto;
   overflow: visible;
 }
+
+/* Load-problem card: shown where a page's data would be when it can't load. */
+.load-problem{background:var(--as-surface);border:1px solid var(--as-line);border-radius:14px;padding:40px 32px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+.load-problem__icon{width:52px;height:52px;border-radius:50%;background:var(--as-surface3);color:var(--as-muted);display:flex;align-items:center;justify-content:center;margin-bottom:6px}
+.load-problem__icon--db{background:var(--as-redbg);color:var(--as-redsoft)}
+.load-problem__title{margin:0;font-size:18px;font-weight:700;color:var(--as-text)}
+.load-problem__message{margin:0;max-width:560px;color:var(--as-muted);font-size:14px;line-height:1.5}
+.load-problem__actions{display:flex;gap:8px;margin-top:12px}
+.load-problem__actions .btn{min-width:112px;height:38px;padding:0 18px;width:auto}
+.load-problem__details{margin:6px 0 0;width:100%;max-width:560px;text-align:left;border:1px solid var(--as-line);border-radius:10px;padding:12px 14px;background:var(--as-surface2);display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:13px}
+.load-problem__details[hidden]{display:none}
+.load-problem__details dt{color:var(--as-faint)}
+.load-problem__details dd{margin:0;color:var(--as-text2);word-break:break-word}
+.is-load-blocked{opacity:.45;pointer-events:none}

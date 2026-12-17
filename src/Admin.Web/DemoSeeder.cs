@@ -31,14 +31,14 @@ public static class DemoSeeder
         ["m98"] = (300, .5), ["vita"] = (180, .4), ["m95"] = (4200, .5), ["m91"] = (3000, .55), ["dsl"] = (3600, .35),
     };
 
-    /// <summary>Seeds at Admin startup with the Sales:Demo* switches, in Development only. The BoL and Daily Sales apps
-    /// may not have started yet, so their tables are set up here first, with the same migrations those apps run; when
-    /// they start later they find the tables in place and carry on. Start order doesn't matter.</summary>
+    /// <summary>Runs at Admin startup, in Development only. Admin reads the BoL and Daily Sales databases, and those apps
+    /// may not have started yet, so their tables are always set up here first, with the same migrations those apps run,
+    /// whichever Sales:Demo* switches are on; when they start later they find the tables in place and carry on. Start
+    /// order doesn't matter. Then it seeds what the switches ask for.</summary>
     public static async Task SeedOnStartupAsync(WebApplication app)
     {
         if (!app.Environment.IsDevelopment()) return;
         var opts = app.Services.GetRequiredService<IOptions<SalesOptions>>().Value;
-        if (!(opts.DemoSupervisor || opts.DemoFuelStations || opts.DemoBol || opts.DemoSales)) return;
         var what = $"supervisor={opts.DemoSupervisor} stations={opts.DemoFuelStations} bol={opts.DemoBol} sales={opts.DemoSales}";
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DemoSeeder));
         try
@@ -47,8 +47,9 @@ public static class DemoSeeder
             var sp = scope.ServiceProvider;
             var bol = sp.GetRequiredService<BolDbContext>();
             var sales = sp.GetRequiredService<SalesDbContext>();
-            if (opts.DemoBol) await PrepareAsync(bol, "BoL", logger);
-            if (opts.DemoSales) await PrepareAsync(sales, "Daily Sales", logger);
+            await PrepareAsync(bol, "BoL", logger);
+            await PrepareAsync(sales, "Daily Sales", logger);
+            if (!(opts.DemoSupervisor || opts.DemoFuelStations || opts.DemoBol || opts.DemoSales)) return;
             var result = await SeedAsync(opts, sp.GetRequiredService<PortalDbContext>(), sales, bol,
                 sp.GetRequiredService<SalesClock>(), sp.GetRequiredService<IPasswordHasher>(),
                 sp.GetRequiredService<IOptions<AppOptions>>().Value.SmsDefaultCountryCode,
