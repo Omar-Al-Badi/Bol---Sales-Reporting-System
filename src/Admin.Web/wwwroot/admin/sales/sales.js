@@ -42,6 +42,24 @@
     el.classList.toggle("is-error", !!isError);
   }
 
+  function setLoading(el) {
+    if (!el) return;
+    el.textContent = "";
+    el.classList.remove("is-error");
+    var wrap = document.createElement("div");
+    wrap.className = "admin-list-loading";
+    wrap.setAttribute("role", "status");
+    wrap.setAttribute("aria-live", "polite");
+    var spinner = document.createElement("div");
+    spinner.className = "admin-list-loading__spinner";
+    spinner.setAttribute("aria-hidden", "true");
+    var label = document.createElement("span");
+    label.textContent = "Loading…";
+    wrap.appendChild(spinner);
+    wrap.appendChild(label);
+    el.appendChild(wrap);
+  }
+
   function kpiPlaceholders(labels) {
     return labels
       .map(function (l) {
@@ -120,7 +138,7 @@
 
   function loadStatus() {
     var q = statusDate ? "?date=" + encodeURIComponent(statusDate) : "";
-    setStatus(statusEls.status, "Loading...");
+    setLoading(statusEls.status);
     return api("/api/admin/sales/status" + q).then(function (result) {
       if (!result.ok) {
         if (result.status >= 500) {
@@ -410,7 +428,7 @@
     if (monthValue) q.push("month=" + encodeURIComponent(monthValue));
     if (monthStation) q.push("station=" + encodeURIComponent(monthStation));
     var qs = q.length ? "?" + q.join("&") : "";
-    setStatus(monthEls.status, "Loading...");
+    setLoading(monthEls.status);
     return api("/api/admin/sales/month" + qs).then(function (result) {
       if (!result.ok) {
         if (result.status >= 500) {

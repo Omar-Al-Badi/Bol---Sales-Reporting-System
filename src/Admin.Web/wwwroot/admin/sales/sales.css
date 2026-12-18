@@ -458,3 +458,25 @@
   color: #fff;
 }
 .sales-kpi__value--empty{color:var(--as-faint)}
+
+/* Status toolbar: the date stepper, status filter and search share one height. */
+.sales-toolbar {
+  align-items: stretch;
+}
+.sales-toolbar > .sales-date-step,
+.sales-toolbar > .sales-filter .portal-settings__provider-track,
+.sales-toolbar > .sales-search {
+  height: 44px;
+  box-sizing: border-box;
+}
+.sales-toolbar > .sales-filter {
+  display: flex;
+  align-items: stretch;
+}
+.sales-toolbar > .sales-search {
+  align-self: center;
+}
+.sales-filter .portal-settings__provider-option {
+  min-height: 0;
+  height: calc(100% - 0px);
+}

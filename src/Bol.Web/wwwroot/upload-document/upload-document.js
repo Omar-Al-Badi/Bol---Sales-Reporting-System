@@ -2404,6 +2404,8 @@
     if (btnCloseSendConfirm) {
       btnCloseSendConfirm.addEventListener("click", closeSendConfirmModal);
     }
+    var btnCancelSend = document.getElementById("btn-cancel-send");
+    if (btnCancelSend) btnCancelSend.addEventListener("click", closeSendConfirmModal);
     sendConfirmModal.querySelectorAll("[data-send-confirm-close]").forEach(function (el) {
       el.addEventListener("click", closeSendConfirmModal);
     });

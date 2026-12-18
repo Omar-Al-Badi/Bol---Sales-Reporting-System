@@ -558,7 +558,7 @@
   }
 
   function fuelStationsInfiniteEnabled() {
-    return !shared.isDesktopAdminList() && !inlineEditId;
+    return !inlineEditId;
   }
 
   function scheduleFuelStationsSearchLoad() {
@@ -929,6 +929,9 @@
 
       fuelStationsInfiniteScroll = shared.bindAdminListInfiniteScroll({
         getListEl: function () {
+          return document.getElementById("fuel-stations-list");
+        },
+        getRootEl: function () {
           return document.getElementById("fuel-stations-list");
         },
         isEnabled: fuelStationsInfiniteEnabled,

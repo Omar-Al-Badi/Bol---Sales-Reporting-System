@@ -1613,6 +1613,26 @@ html.as-on #products-list:has(.admin-item--form) {
   overflow: visible;
 }
 
+/* Users and Fuel Stations: the main area fills the screen, so each list gets a fixed height and scrolls inside itself. */
+html.as-on .as-main:has(#panel-users:not([hidden])),
+html.as-on .as-main:has(#panel-fuel-stations:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+html.as-on #admin-main:has(#panel-users:not([hidden])),
+html.as-on #admin-main:has(#panel-fuel-stations:not([hidden])) {
+  padding-bottom: 0;
+}
+
+/* Users and Fuel Stations on desktop: the list scrolls in its own box and loads more rows at the bottom, so no page numbers. */
+html.as-on #panel-users .admin-list-pagination,
+html.as-on #panel-fuel-stations .admin-list-pagination {
+  display: none !important;
+}
+
 /* Load-problem card: shown where a page's data would be when it can't load. */
 .load-problem{background:var(--as-surface);border:1px solid var(--as-line);border-radius:14px;padding:40px 32px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
 .load-problem__icon{width:52px;height:52px;border-radius:50%;background:var(--as-surface3);color:var(--as-muted);display:flex;align-items:center;justify-content:center;margin-bottom:6px}

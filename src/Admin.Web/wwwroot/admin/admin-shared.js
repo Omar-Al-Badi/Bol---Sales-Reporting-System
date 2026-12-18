@@ -815,6 +815,7 @@
       var listEl = options.getListEl && options.getListEl();
       if (!listEl) return;
       var sentinel = ensureAdminListSentinel(listEl);
+      var rootEl = options.getRootEl ? options.getRootEl() : null;
       observer = new IntersectionObserver(
         function (entries) {
           if (!enabled() || loading) return;
@@ -832,7 +833,7 @@
               return fillIfNeeded();
             });
         },
-        { root: null, rootMargin: "80px", threshold: 0 }
+        { root: rootEl, rootMargin: "80px", threshold: 0 }
       );
       observer.observe(sentinel);
     }
@@ -841,7 +842,10 @@
       if (!enabled() || loading) return Promise.resolve();
       if (!options.hasMore || !options.hasMore()) return Promise.resolve();
       var listEl = options.getListEl && options.getListEl();
-      if (!listNeedsMoreFill(listEl)) return Promise.resolve();
+      var needsFill = options.getRootEl
+        ? options.getRootEl().scrollHeight <= options.getRootEl().clientHeight + 8
+        : listNeedsMoreFill(listEl);
+      if (!needsFill) return Promise.resolve();
       loading = true;
       return Promise.resolve(options.loadMore())
         .catch(function () {})

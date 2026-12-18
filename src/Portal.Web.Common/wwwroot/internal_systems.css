@@ -2990,6 +2990,7 @@ a.portal-settings__tab {
   justify-content: center;
   gap: 0.75rem;
   padding: 3rem 1rem;
+  min-height: min(60vh, 520px);
   color: var(--text-muted);
 }
 
@@ -2997,7 +2998,7 @@ a.portal-settings__tab {
   width: 2.5rem;
   height: 2.5rem;
   border: 3px solid var(--border);
-  border-top-color: var(--primary);
+  border-top-color: #ee3124;
   border-radius: 50%;
   animation: admin-spin 0.8s linear infinite;
 }
@@ -5934,4 +5935,29 @@ html[data-header-gradient-style]:not([data-theme="dark"]):not([data-header-gradi
 html[data-header-gradient-style]:not([data-theme="dark"]):not([data-header-gradient-style="soft"]) .site-header .theme-toggle:focus-visible,
 html[data-header-gradient-style]:not([data-theme="dark"]):not([data-header-gradient-style="soft"]) .site-header .header-icon-btn:focus-visible {
   outline-color: #fff;
+}
+
+/* Red primary and white Cancel for login and the Send pop-up (shared across apps). */
+.btn.btn-red {
+  background: #ee3124;
+  border: 1px solid #ee3124;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(238, 49, 36, 0.18);
+}
+.btn.btn-red:hover:not(:disabled) {
+  background: #d42a1e;
+  border-color: #d42a1e;
+  color: #fff;
+}
+.btn.btn-cancel-white {
+  background: #fff;
+  border: 1px solid #d9d9d9;
+  color: #1a1a1a;
+  font-weight: 700;
+  box-shadow: none;
+}
+.btn.btn-cancel-white:hover:not(:disabled) {
+  background: #f4f4f4;
+  color: #1a1a1a;
 }

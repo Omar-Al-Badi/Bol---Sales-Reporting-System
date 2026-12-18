@@ -958,7 +958,7 @@
   }
 
   function usersInfiniteEnabled() {
-    return !shared.isDesktopAdminList() && !inlineEdit.users;
+    return !inlineEdit.users;
   }
 
   function scheduleUsersSearchLoad() {
@@ -1287,6 +1287,9 @@
 
       usersInfiniteScroll = shared.bindAdminListInfiniteScroll({
         getListEl: function () {
+          return document.getElementById("users-list");
+        },
+        getRootEl: function () {
           return document.getElementById("users-list");
         },
         isEnabled: usersInfiniteEnabled,
