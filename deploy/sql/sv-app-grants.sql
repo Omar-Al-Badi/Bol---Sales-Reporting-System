@@ -1,5 +1,5 @@
 /*
-  Permissions for the three NSS apps on SQL Server. Run as a SQL admin (sysadmin or db owner).
+  Permissions for the three sv-app apps on SQL Server. Run as a SQL admin (sysadmin or db owner).
   Safe to re-run. Check first what each login already has with:  .\deploy\deploy-sv-app.ps1 -CheckSql
 
   Databases and logins (already created):

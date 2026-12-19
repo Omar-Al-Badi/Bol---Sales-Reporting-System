@@ -335,17 +335,18 @@ The HTTP check runs inside the container and needs `curl` or `wget`. Before enab
 Use [`deploy/deploy-sv-app.ps1`](deploy/deploy-sv-app.ps1). It is built for a Windows server that already hosts other sites: it never modifies existing IIS sites, app pools or databases, and puts the three apps on three separate ports. Run `Get-Help .\deploy\deploy-sv-app.ps1 -Full` for all options.
 
 1. Before unzipping the download, right-click the zip > Properties > tick **Unblock** > OK, so Windows doesn't warn about each file.
-2. Double-click `deploy\deploy-sv-app.cmd`. It asks Windows for Administrator rights itself and opens the menu. (Or run `.\deploy\deploy-sv-app.ps1` with no options.) Pick from the menu in this order:
+2. Optional: copy `deploy\deploy-sv-app.secrets.example` to `deploy\deploy-sv-app.secrets` and fill in the SQL server and the 3 passwords, so the script doesn't ask for them. That file is gitignored; restrict it to Administrators and delete it after deploying.
+3. Double-click `deploy\deploy-sv-app.cmd`. It asks Windows for Administrator rights itself and opens the menu. (Or run `.\deploy\deploy-sv-app.ps1` with no options.) Pick from the menu in this order:
    - **3** Build the app packages (on any Windows PC with the .NET 8 SDK).
    - **2** Check the server and the 3 SQL logins. Changes nothing.
    - **5** Deploy (builds the apps first if they are missing and the .NET 8 SDK is installed). Defaults: Admin 8090, BoL 8091, Sales 8092 under `D:\apps\sv-app`. Say yes to the SQL permissions step: each database's own login lets the other apps in, so no SQL admin is needed. It shows every statement and runs nothing until you type YES.
    - **6** Update, for later releases. Keeps settings, data and logs.
-   - **7** Roll back. Lists every saved app version and IIS backup by date: put an app back to an earlier version, remove the NSS sites completely, or (last resort) restore a whole IIS backup. Each Update saves the version it replaces in `D:\apps\sv-app\_releases`, and offers to put it back if the new version doesn't start.
+   - **7** Roll back. Lists every saved app version and IIS backup by date: put an app back to an earlier version, remove the sv-app sites completely, or (last resort) restore a whole IIS backup. Each Update saves the version it replaces in `D:\apps\sv-app\_releases`, and offers to put it back if the new version doesn't start.
 3. If the Hosting Bundle is missing (the check tells you), install the ASP.NET Core 8 Hosting Bundle in a quiet window; it restarts IIS once.
 
 All menu choices are also available as options; see `Get-Help .\deploy\deploy-sv-app.ps1 -Full`.
 
-The same grants, for a DBA to run by hand, are in [`deploy/sql/nss-grants.sql`](deploy/sql/nss-grants.sql). Run its section 3 after Admin has started once.
+The same grants, for a DBA to run by hand, are in [`deploy/sql/sv-app-grants.sql`](deploy/sql/sv-app-grants.sql). Run its section 3 after Admin has started once.
 
 ## Project structure
 
@@ -361,5 +362,5 @@ src/
   Sales.Web/              Daily Sales app: supervisor sign-in and the sales form
 deploy/
   deploy-sv-app.ps1                Check, deploy and update the three apps on IIS
-  sql/nss-grants.sql            SQL Server permissions for the three logins
+  sql/sv-app-grants.sql            SQL Server permissions for the three logins
 ```

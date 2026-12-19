@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Safely deploys NSS Admin, BoL and Daily Sales to IIS on a server that already hosts other sites.
+  Safely deploys sv-app Admin, BoL and Daily Sales to IIS on a server that already hosts other sites.
 
 .DESCRIPTION
   Three modes:
@@ -12,11 +12,11 @@
     -Mode Grants  Lets the apps into each other's databases (Admin read/write on BoL and Sales, BoL and Sales read
                   on Admin's shared tables). Each database's own login grants access to its own database, so no
                   SQL admin or DBA is needed. Shows every statement and runs nothing until you type YES.
-                  Only runs inside the three NSS databases. Run it again after Admin's first start
+                  Only runs inside the three sv-app databases. Run it again after Admin's first start
                   (or use -Mode Deploy -ApplyGrants, which does both at the right moments).
     -Mode Rollback  Lists every saved version and IIS backup by date and lets you go back: put back an app's
-                  previous version, remove the NSS sites completely, or (last resort) restore a whole IIS backup.
-    -Mode Update  Replaces app files of sites this script created (marked with .nss-managed),
+                  previous version, remove the sv-app sites completely, or (last resort) restore a whole IIS backup.
+    -Mode Update  Replaces app files of sites this script created (marked with .sv-app-managed),
                   one app at a time with app_offline.htm. Keeps settings, data and logs.
 
   Safety rules:
@@ -28,7 +28,7 @@
     * Afterwards compares every pre-existing site and pool with the snapshot and reports any difference.
     * Does not install the Hosting Bundle, create databases or run migrations; it tells you if they are missing.
     * Never writes to SQL Server, except in -Mode Grants / -ApplyGrants after you type YES, and then only
-      CREATE USER / role membership / GRANT SELECT inside the three NSS databases, signed in as their own logins.
+      CREATE USER / role membership / GRANT SELECT inside the three sv-app databases, signed in as their own logins.
     * Refuses a target database that already holds tables from something else (wrong name typed),
       and warns if a login can reach other databases or is sysadmin.
     * No passwords in the script or the repo: they are typed at a prompt and only written into each app's
@@ -54,10 +54,10 @@
   .\deploy\deploy-sv-app.ps1 -Mode Grants
 
   # 2) Install
-  .\deploy\deploy-sv-app.ps1 -Mode Deploy -PackageRoot C:\deploy\nss -ServerName 10.0.0.15 -SqlHost localhost
+  .\deploy\deploy-sv-app.ps1 -Mode Deploy -PackageRoot C:\deploy\sv-app -ServerName 10.0.0.15 -SqlHost localhost
 
   # 3) Later release
-  .\deploy\deploy-sv-app.ps1 -Mode Update -PackageRoot C:\deploy\nss-2027-01-10 -Apps Bol
+  .\deploy\deploy-sv-app.ps1 -Mode Update -PackageRoot C:\deploy\sv-app-2027-01-10 -Apps Bol
 #>
 [CmdletBinding()]
 param(
@@ -93,7 +93,7 @@ param(
     # In Check mode, also sign in with the 3 logins and report their permissions (asks for the passwords).
     [switch]$CheckSql,
 
-    # By default Deploy stops if a login is sysadmin or can open databases other than the NSS ones.
+    # By default Deploy stops if a login is sysadmin or can open databases other than the sv-app ones.
     # Pass this only if your DBA confirms the extra access is intended.
     [switch]$AllowBroadLogins,
 
@@ -103,11 +103,22 @@ param(
 
     [switch]$OpenFirewall,
     [ValidateSet('Admin', 'Bol', 'Sales')] [string[]]$Apps = @('Admin', 'Bol', 'Sales'),
-    [string]$SitePrefix = 'NSS-'
+    [string]$SitePrefix = 'sv-app-'
 )
 
 # Run with no options = menu mode. The window then stays open at the end, and on any error, so nothing is missed.
 $__interactive = $PSBoundParameters.Count -eq 0
+
+# Optional secrets file next to this script (deploy-sv-app.secrets, never committed): KEY=VALUE lines.
+# Keys: SqlHost, SqlPort, AdminPassword, BolPassword, SalesPassword. Anything missing is asked for.
+$__secrets = @{}
+$__secretsFile = [IO.Path]::Combine($(if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }), 'deploy-sv-app.secrets')
+if (Test-Path $__secretsFile) {
+    foreach ($line in Get-Content $__secretsFile) {
+        if ($line -match '^\s*([A-Za-z]+)\s*=\s*(.*?)\s*$' -and $line -notmatch '^\s*#') { if ($matches[2]) { $__secrets[$matches[1]] = $matches[2] } }
+    }
+    Write-Host "  Using values from $__secretsFile"
+}
 
 # Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param() defaults, so the package folder default is set here.
 $__scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
@@ -129,7 +140,7 @@ if ($__interactive) {
         return
     }
 }
-$__nssMain = {
+$__svAppMain = {
 
 $ErrorActionPreference = 'Stop'
 
@@ -152,7 +163,7 @@ if ($__interactive) {
     function Ask($q, $def) { $a = (Read-Host "$q [$def]").Trim(); if ($a) { $a } else { "$def" } }
     function AskYes($q) { (Ask "$q (Y/N)" 'Y') -match '^[Yy]' }
     Write-Host ''
-    Write-Host '  NSS deployment: Admin, BoL and Daily Sales' -ForegroundColor Cyan
+    Write-Host '  sv-app deployment: Admin, BoL and Daily Sales' -ForegroundColor Cyan
     Write-Host '   1  Check the server (changes nothing)'
     Write-Host '   2  Check the server and the 3 SQL logins (changes nothing)'
     Write-Host '   3  Build the app packages from this folder (needs the .NET 8 SDK)'
@@ -202,7 +213,7 @@ $defs = @(
 $sel = $defs | Where-Object { $Apps -contains $_.Key }
 $sharedKeys = Join-Path $InstallRoot 'shared\keys'
 $sharedDocs = Join-Path $InstallRoot 'shared\bol-documents'
-$marker = '.nss-managed'
+$marker = '.sv-app-managed'
 $logDir = Join-Path $InstallRoot '_deploy-logs'
 $releaseDir = Join-Path $InstallRoot '_releases'   # previous app versions, one folder per app and date
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -351,6 +362,8 @@ if (-not (Test-Path "$drive\")) { Bad "Drive $drive does not exist." }
 
 if ($Mode -ne 'Rollback') {   # SQL checks and summary are not needed to roll back
 Step 'SQL Server reachability'
+if (-not $SqlHost -and $__secrets.ContainsKey('SqlHost')) { $SqlHost = $__secrets.SqlHost }
+if ($SqlPort -eq 0 -and $__secrets.ContainsKey('SqlPort')) { $SqlPort = [int]$__secrets.SqlPort }
 if (-not $SqlHost) { $SqlHost = (Read-Host 'MSSQL server IP or name (e.g. 10.0.0.20)').Trim() }
 if (-not $SqlHost) { throw 'An MSSQL server IP or name is required (-SqlHost).' }
 if ($SqlPort -eq 0) { $in = (Read-Host 'MSSQL port [1433]').Trim(); $SqlPort = if ($in) { [int]$in } else { 1433 } }
@@ -417,7 +430,7 @@ function Test-SqlLogins($pw) {
         if ($r.owner -or ($r.createtable -and $r.alterschema -and $r.sel -and $r.ins -and $r.upd -and $r.del)) {
             Ok "$($d.Login) on $($d.Db): can create tables and read/write (owner: $($r.owner))"
         } else {
-            Bad "$($d.Login) on $($d.Db): missing rights (create table $($r.createtable), alter dbo $($r.alterschema), select $($r.sel), insert $($r.ins), update $($r.upd), delete $($r.del)). See deploy\sql\nss-grants.sql"
+            Bad "$($d.Login) on $($d.Db): missing rights (create table $($r.createtable), alter dbo $($r.alterschema), select $($r.sel), insert $($r.ins), update $($r.upd), delete $($r.del)). See deploy\sql\sv-app-grants.sql"
         }
     }
     # 2) Admin reads and corrects BoL and Sales data.
@@ -432,7 +445,7 @@ function Test-SqlLogins($pw) {
         $r = Get-SqlRights $AdminDb $d.Login $pw[$d.Key]
         if (-not $r) { Bad "$($d.Login) cannot sign in to $AdminDb ($($d.Key) reads supervisors and stations from it): $script:LastSqlError"; continue }
         if ($r.sel) { Ok "$($d.Login) on $AdminDb`: can read" }
-        else { Warn "$($d.Login) on $AdminDb`: can sign in but has no database-wide SELECT. Fine only if the table grants in deploy\sql\nss-grants.sql are in place (run them after Admin's first start)." }
+        else { Warn "$($d.Login) on $AdminDb`: can sign in but has no database-wide SELECT. Fine only if the table grants in deploy\sql\sv-app-grants.sql are in place (run them after Admin's first start)." }
         if ($r.ins -or $r.upd -or $r.del -or $r.owner) { Warn "$($d.Login) can also change $AdminDb. It only needs to read it." }
     }
 }
@@ -441,7 +454,10 @@ function Get-SqlPasswords {
     if ($script:SqlPw) { return }
     Info 'Passwords stay in memory; Deploy also writes each one into its own app''s appsettings.Production.json.'
     $script:SqlPw = @{}
-    foreach ($d in $defs) { $script:SqlPw[$d.Key] = Read-Plain "Password for SQL login $($d.Login)" }
+    foreach ($d in $defs) {
+        $k = "$($d.Key)Password"
+        $script:SqlPw[$d.Key] = if ($__secrets.ContainsKey($k)) { $__secrets[$k] } else { Read-Plain "Password for SQL login $($d.Login)" }
+    }
 }
 
 # Runs statements in $db signed in as that database's own login (no SQL admin needed).
@@ -460,7 +476,7 @@ function Invoke-OwnerSql($d, [string[]]$statements, [switch]$Scalar) {
 # Each database's owner login grants access to its own database, so no SQL admin or DBA is needed.
 # Returns $true when the read grants on Admin's shared tables were applied too.
 function Invoke-Grants([switch]$TablesOnly) {
-    Step 'SQL permissions between the three NSS databases'
+    Step 'SQL permissions between the three sv-app databases'
     Get-SqlPasswords
     $problemsBefore = $script:Problems
     $byKey = @{}; foreach ($d in $defs) { $byKey[$d.Key] = $d }
@@ -534,8 +550,8 @@ if ($script:Problems -gt 0) { throw "Stopped before changing anything: fix the $
 # ---------------------------------------------------------------- backup
 Step 'Backup'
 New-Item -ItemType Directory -Force $logDir | Out-Null
-& $appcmd add backup "pre-nss-$stamp" | Out-Null
-Ok "IIS config backup 'pre-nss-$stamp' (restore: appcmd restore backup pre-nss-$stamp)"
+& $appcmd add backup "pre-sv-app-$stamp" | Out-Null
+Ok "IIS config backup 'pre-sv-app-$stamp' (restore: appcmd restore backup pre-sv-app-$stamp)"
 $before | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $logDir "snapshot-before-$stamp.json")
 Start-Transcript -Path (Join-Path $logDir "deploy-$stamp.log") -Append | Out-Null
 
@@ -666,8 +682,8 @@ function Restore-Release($rel) {
     if (Test-Health $d) { Ok "$($d.Key) is back on the version built $($rel.BuiltAt)" }
 }
 
-function Remove-NssSites {
-    Step 'Remove the NSS sites'
+function Remove-SvAppSites {
+    Step 'Remove the sv-app sites'
     foreach ($d in $defs) {
         if (-not (Test-Path (Join-Path $d.Path $marker))) { Info "$($d.Site): not installed by this script, skipped"; continue }
         if (Get-Website -Name $d.Site -ErrorAction SilentlyContinue) { Stop-Website $d.Site -ErrorAction SilentlyContinue; Remove-Website -Name $d.Site; Ok "Removed site $($d.Site)" }
@@ -675,15 +691,15 @@ function Remove-NssSites {
         Rename-Item $d.Path "$($d.Path).removed-$stamp"
         Ok "Folder kept as $($d.Path).removed-$stamp (settings and data are inside)"
     }
-    Get-NetFirewallRule -Group 'NSS Apps' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    Get-NetFirewallRule -Group 'sv-app' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     Info "The shared key ring and BoL documents in $(Split-Path $sharedKeys) were kept. The databases were not touched."
 }
 
 function Invoke-Rollback {
     Step 'What you can go back to'
     $rels = @(Get-Releases)
-    $iis = @(& $appcmd list backup | ForEach-Object { if ($_ -match 'BACKUP "(pre-nss-[^"]+)"') { $matches[1] } } |
-             Where-Object { $_ -ne "pre-nss-$stamp" } | Sort-Object -Descending)
+    $iis = @(& $appcmd list backup | ForEach-Object { if ($_ -match 'BACKUP "(pre-sv-app-[^"]+)"') { $matches[1] } } |
+             Where-Object { $_ -ne "pre-sv-app-$stamp" } | Sort-Object -Descending)
     $items = @(); $i = 0
     if ($rels.Count -eq 0) { Info 'No saved app versions yet (they are saved by each Update and Rollback).' }
     foreach ($r in $rels) {
@@ -691,17 +707,17 @@ function Invoke-Rollback {
         $why = if ($r.Reason) { "; $($r.Reason)" } else { '' }
         Write-Host ("   {0,2}  {1,-6} version built {2}  (saved {3}{4})" -f $i, $r.App.Key, $r.BuiltAt, $r.SavedAt, $why)
     }
-    Write-Host '    R  Remove the NSS sites completely (other sites and the databases are not touched)'
+    Write-Host '    R  Remove the sv-app sites completely (other sites and the databases are not touched)'
     foreach ($b in $iis) {
-        $when = if ($b -match 'pre-nss-(\d{8})-(\d{2})(\d{2})') { [datetime]::ParseExact($matches[1], 'yyyyMMdd', $null).ToString('yyyy-MM-dd') + " $($matches[2]):$($matches[3])" } else { $b }
+        $when = if ($b -match 'pre-sv-app-(\d{8})-(\d{2})(\d{2})') { [datetime]::ParseExact($matches[1], 'yyyyMMdd', $null).ToString('yyyy-MM-dd') + " $($matches[2]):$($matches[3])" } else { $b }
         $i++; $items += @{ Kind = 'Iis'; Name = $b }
-        Write-Host ("   {0,2}  Whole IIS configuration as it was on {1}, before an NSS run  (last resort)" -f $i, $when)
+        Write-Host ("   {0,2}  Whole IIS configuration as it was on {1}, before an sv-app run  (last resort)" -f $i, $when)
     }
     Write-Host '    Q  Quit without changing anything'
     $c = (Read-Host 'Choose').Trim()
     if ($c -match '^[Rr]$') {
-        if ((Read-Host 'Type YES to remove the 3 NSS sites') -cne 'YES') { Warn 'Nothing changed.'; return }
-        Remove-NssSites; return
+        if ((Read-Host 'Type YES to remove the 3 sv-app sites') -cne 'YES') { Warn 'Nothing changed.'; return }
+        Remove-SvAppSites; return
     }
     if ($c -notmatch '^\d+$' -or [int]$c -lt 1 -or [int]$c -gt $items.Count) { Info 'Nothing changed.'; return }
     $pick = $items[[int]$c - 1]
@@ -714,7 +730,7 @@ function Invoke-Rollback {
     if ((Read-Host "Type RESTORE IIS to restore $($pick.Name)") -cne 'RESTORE IIS') { Warn 'Nothing changed.'; return }
     & $appcmd restore backup $pick.Name | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "appcmd restore failed (exit $LASTEXITCODE)" }
-    Ok "IIS restored to $($pick.Name). The configuration from just before this restore is saved as pre-nss-$stamp."
+    Ok "IIS restored to $($pick.Name). The configuration from just before this restore is saved as pre-sv-app-$stamp."
     $script:SkipCompare = $true
 }
 $script:SkipCompare = $false
@@ -761,8 +777,8 @@ try {
             Ok "Site $($d.Site) on http://*:$($d.Port)"
 
             if ($OpenFirewall) {
-                New-NetFirewallRule -DisplayName "NSS $($d.Key) ($($d.Port))" -Group 'NSS Apps' -Direction Inbound -Protocol TCP -LocalPort $d.Port -Action Allow | Out-Null
-                $script:Created.Add(@{ Kind='Firewall'; Name="NSS $($d.Key) ($($d.Port))" })
+                New-NetFirewallRule -DisplayName "sv-app $($d.Key) ($($d.Port))" -Group 'sv-app' -Direction Inbound -Protocol TCP -LocalPort $d.Port -Action Allow | Out-Null
+                $script:Created.Add(@{ Kind='Firewall'; Name="sv-app $($d.Key) ($($d.Port))" })
                 Ok "Firewall rule for TCP $($d.Port)"
             }
         }
@@ -777,7 +793,7 @@ try {
             }
         }
         Step 'Next'
-        Info "If BoL or Sales can't read supervisors/stations: now that Admin has created its tables, run section 3 of deploy\sql\nss-grants.sql, then recycle $SitePrefix`Bol and $SitePrefix`Sales."
+        Info "If BoL or Sales can't read supervisors/stations: now that Admin has created its tables, run section 3 of deploy\sql\sv-app-grants.sql, then recycle $SitePrefix`Bol and $SitePrefix`Sales."
         Info "Create the first admin: POST http://localhost:$AdminPort/api/setup/bootstrap with header X-Setup-Token = the SetupToken in $(Join-Path ($defs[0].Path) 'appsettings.Production.json'), then blank SetupToken and recycle $($defs[0].Site)."
     }
 
@@ -823,9 +839,9 @@ catch {
 finally {
     try { Stop-Transcript | Out-Null } catch { }
 }
-}   # end of $__nssMain
+}   # end of $__svAppMain
 
-try { . $__nssMain }
+try { . $__svAppMain }
 catch {
     Write-Host ''
     Write-Host "  [ERROR] $($_.Exception.Message)" -ForegroundColor Red

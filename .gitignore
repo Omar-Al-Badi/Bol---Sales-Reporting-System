@@ -62,3 +62,6 @@ nunit-*.xml
 /src/*/appsettings.Production.json
 .env
 /document-example.png
+
+# Deployment passwords
+deploy/deploy-sv-app.secrets
