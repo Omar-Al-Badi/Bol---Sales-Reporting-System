@@ -9,6 +9,11 @@
     -Mode Deploy  First install. Creates 3 app pools, 3 sites on 3 ports, folders, ACLs, web.config,
                   appsettings.Production.json, and firewall rules. Refuses to touch anything it did not create.
                   If any step fails, it removes only what this run created.
+    -Mode Grants  Lets the apps into each other's databases (Admin read/write on BoL and Sales, BoL and Sales read
+                  on Admin's shared tables). Each database's own login grants access to its own database, so no
+                  SQL admin or DBA is needed. Shows every statement and runs nothing until you type YES.
+                  Only runs inside the three NSS databases. Run it again after Admin's first start
+                  (or use -Mode Deploy -ApplyGrants, which does both at the right moments).
     -Mode Update  Replaces app files of sites this script created (marked with .nss-managed),
                   one app at a time with app_offline.htm. Keeps settings, data and logs.
 
@@ -20,13 +25,17 @@
     * Backs up IIS config (appcmd add backup) and writes a JSON snapshot of all sites before changing anything.
     * Afterwards compares every pre-existing site and pool with the snapshot and reports any difference.
     * Does not install the Hosting Bundle, create databases or run migrations; it tells you if they are missing.
-    * Never writes to SQL Server. It only signs in and reads permission and table information.
+    * Never writes to SQL Server, except in -Mode Grants / -ApplyGrants after you type YES, and then only
+      CREATE USER / role membership / GRANT SELECT inside the three NSS databases, signed in as their own logins.
     * Refuses a target database that already holds tables from something else (wrong name typed),
       and warns if a login can reach other databases or is sysadmin.
     * No passwords in the script or the repo: they are typed at a prompt and only written into each app's
       appsettings.Production.json, readable by Administrators and that app's own app pool.
 
 .EXAMPLE
+  # Easiest: run with no options and pick from the menu
+  .\deploy\Deploy-Nss.ps1
+
   # 0) After downloading the GitHub zip, unblock the scripts once (Windows marks downloaded files):
   Get-ChildItem .\deploy\*.ps1 | Unblock-File
 
@@ -39,6 +48,9 @@
   # 1b) Build the packages from this repo first (on any Windows PC with the .NET 8 SDK)
   .\deploy\Deploy-Nss.ps1 -Publish
 
+  # 1c) Let the script apply the SQL permissions (shows the statements, asks for YES)
+  .\deploy\Deploy-Nss.ps1 -Mode Grants
+
   # 2) Install
   .\deploy\Deploy-Nss.ps1 -Mode Deploy -PackageRoot C:\deploy\nss -ServerName 10.0.0.15 -SqlHost localhost
 
@@ -47,7 +59,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Check', 'Deploy', 'Update')]
+    [ValidateSet('Check', 'Deploy', 'Update', 'Grants')]
     [string]$Mode = 'Check',
 
     # Folder holding the publish output: <PackageRoot>\admin, \bol, \sales. Defaults to <repo>\publish.
@@ -82,6 +94,10 @@ param(
     # Pass this only if your DBA confirms the extra access is intended.
     [switch]$AllowBroadLogins,
 
+    # Deploy mode: also apply the SQL permissions (same as -Mode Grants), and the read grants on Admin's
+    # tables right after Admin's first start. Asks for YES before running anything.
+    [switch]$ApplyGrants,
+
     [switch]$OpenFirewall,
     [ValidateSet('Admin', 'Bol', 'Sales')] [string[]]$Apps = @('Admin', 'Bol', 'Sales'),
     [string]$SitePrefix = 'NSS-'
@@ -96,8 +112,47 @@ function Ok($m)   { Write-Host "  [ok]   $m" -ForegroundColor Green }
 function Warn($m) { Write-Host "  [warn] $m" -ForegroundColor Yellow; $script:Warnings++ }
 function Bad($m)  { Write-Host "  [FAIL] $m" -ForegroundColor Red;    $script:Problems++ }
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
-$script:Problems = 0; $script:Warnings = 0
+$script:Problems = 0; $script:Warnings = 0; $script:SqlPw = $null; $script:LastSqlError = ''; $script:PublishOnly = $false
 $script:Created = New-Object System.Collections.Generic.List[object]   # for rollback
+
+# ---------------------------------------------------------------- menu (when run with no options)
+if ($PSBoundParameters.Count -eq 0) {
+    function Ask($q, $def) { $a = (Read-Host "$q [$def]").Trim(); if ($a) { $a } else { "$def" } }
+    function AskYes($q) { (Ask "$q (Y/N)" 'Y') -match '^[Yy]' }
+    Write-Host ''
+    Write-Host '  NSS deployment: Admin, BoL and Daily Sales' -ForegroundColor Cyan
+    Write-Host '   1  Check the server (changes nothing)'
+    Write-Host '   2  Check the server and the 3 SQL logins (changes nothing)'
+    Write-Host '   3  Build the app packages from this folder (needs the .NET 8 SDK)'
+    Write-Host '   4  Set up SQL permissions between the 3 databases (uses your 3 app logins)'
+    Write-Host '   5  Deploy the 3 apps (first install; builds them first if needed)'
+    Write-Host '   6  Update apps that are already deployed (builds them first if needed)'
+    Write-Host '   Q  Quit'
+    $choice = Ask 'Choose' '1'
+    switch ($choice) {
+        '1' { $Mode = 'Check' }
+        '2' { $Mode = 'Check'; $CheckSql = $true }
+        '3' { $Publish = $true; $script:PublishOnly = $true }
+        '4' { $Mode = 'Grants' }
+        '5' { $Mode = 'Deploy' }
+        '6' { $Mode = 'Update' }
+        default { return }
+    }
+    if ($choice -in '1', '2', '5', '6') {
+        Write-Host '  Press Enter to keep a value, or type a new one.'
+        $PackageRoot = Ask 'Folder with the built packages' $PackageRoot
+        $InstallRoot = Ask 'Install folder on this server' $InstallRoot
+        $AdminPort = [int](Ask 'Admin port' $AdminPort)
+        $BolPort   = [int](Ask 'BoL port' $BolPort)
+        $SalesPort = [int](Ask 'Daily Sales port' $SalesPort)
+    }
+    if ($choice -eq '5') {
+        $ServerName = Ask 'Address users type to reach this server (IP or name)' $ServerName
+        $ApplyGrants = AskYes 'Also set up the SQL permissions between the 3 databases?'
+        $OpenFirewall = AskYes "Open Windows Firewall for ports ${AdminPort}, ${BolPort} and ${SalesPort}?"
+    }
+    if ($choice -eq '6') { $Apps = @((Ask 'Apps to update (Admin,Bol,Sales)' 'Admin,Bol,Sales') -split '\s*,\s*' | Where-Object { $_ }) }
+}
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -116,6 +171,30 @@ $marker = '.nss-managed'
 $logDir = Join-Path $InstallRoot '_deploy-logs'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 
+# ---------------------------------------------------------------- build when needed
+# Deploy/Update need the built apps. If they are missing, offer to build them here (only if the .NET SDK is installed).
+if ($Mode -in 'Deploy', 'Update' -and -not $Publish) {
+    $missing = @($sel | Where-Object { -not (Test-Path (Join-Path $_.Pkg $_.Exe)) })
+    $hasSdk = (Get-Command dotnet -ErrorAction SilentlyContinue) -and (@(& dotnet --list-sdks 2>$null) | Where-Object { $_ -match '^\d' }).Count -gt 0
+    $hasRepo = Test-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Portal.slnx')
+    if ($Mode -eq 'Update' -and $missing.Count -eq 0 -and $hasSdk -and $hasRepo) {
+        # An update usually means new code: offer a fresh build so old packages aren't deployed by mistake.
+        Step 'App packages'
+        $age = ($sel | ForEach-Object { (Get-Item (Join-Path $_.Pkg $_.Exe)).LastWriteTime } | Sort-Object | Select-Object -First 1)
+        Info "Packages in $PackageRoot were built $age."
+        if ((Read-Host 'Build fresh ones from this folder first? (Y/N) [Y]').Trim() -notmatch '^[Nn]') { $Publish = $true }
+    }
+    if ($missing.Count -gt 0) {
+        Step 'App packages'
+        Info "Not built yet: $(($missing | ForEach-Object Key) -join ', ') (looked in $PackageRoot)."
+        if ($hasSdk -and $hasRepo) {
+            if ((Read-Host 'Build them now? (Y/N) [Y]').Trim() -notmatch '^[Nn]') { $Publish = $true }
+        } else {
+            Info 'They can''t be built on this machine (the .NET 8 SDK is not installed). Build them on another PC with menu option 3, copy its publish folder here, and run this again.'
+        }
+    }
+}
+
 # ---------------------------------------------------------------- publish (optional)
 if ($Publish) {
     Step "Publishing to $PackageRoot"
@@ -130,7 +209,7 @@ if ($Publish) {
         foreach ($leak in 'appsettings.Development.json', 'appsettings.Production.json') { Remove-Item (Join-Path $out $leak) -ErrorAction SilentlyContinue }
         Ok "Published $($d.Key) to $out"
     }
-    if (-not (Test-Path "$env:windir\system32\inetsrv\appcmd.exe")) { Ok 'Done. Copy the publish folder and this repo''s deploy folder to the server.'; return }
+    if ($script:PublishOnly -or -not (Test-Path "$env:windir\system32\inetsrv\appcmd.exe")) { Ok "Done. Packages are in $PackageRoot."; return }
 }
 
 if (-not $isAdmin) { throw 'Run this from an elevated PowerShell (Run as Administrator).' }
@@ -154,6 +233,7 @@ Info "$(@($before.Sites).Count) existing sites, $(@($before.Pools).Count) app po
 $before.Sites | Format-Table Name, State, Bindings, Path -AutoSize | Out-String | Write-Host
 
 # ---------------------------------------------------------------- checks
+if ($Mode -ne 'Grants') {   # IIS checks are not needed to apply SQL grants
 Step 'Prerequisites'
 $ancm = Get-WebGlobalModule | Where-Object Name -eq 'AspNetCoreModuleV2'
 if ($ancm) { Ok 'ASP.NET Core Module V2 is installed' }
@@ -226,6 +306,8 @@ foreach ($d in $sel) {
 }
 $drive = Split-Path -Qualifier $InstallRoot
 if (-not (Test-Path "$drive\")) { Bad "Drive $drive does not exist." }
+
+}   # end of IIS checks
 
 Step 'SQL Server reachability'
 if (-not $SqlHost) { $SqlHost = (Read-Host 'MSSQL server IP or name (e.g. 10.0.0.20)').Trim() }
@@ -314,19 +396,94 @@ function Test-SqlLogins($pw) {
     }
 }
 
-$sqlPw = $null
-if ($CheckSql -or $Mode -eq 'Deploy') {
-    Info 'Passwords are kept in memory only, and in Deploy mode written into the new appsettings.Production.json files.'
-    $sqlPw = @{}
-    foreach ($d in $defs) { $sqlPw[$d.Key] = Read-Plain "Password for SQL login $($d.Login)" }
-    Test-SqlLogins $sqlPw
+function Get-SqlPasswords {
+    if ($script:SqlPw) { return }
+    Info 'Passwords stay in memory; Deploy also writes each one into its own app''s appsettings.Production.json.'
+    $script:SqlPw = @{}
+    foreach ($d in $defs) { $script:SqlPw[$d.Key] = Read-Plain "Password for SQL login $($d.Login)" }
 }
+
+# Runs statements in $db signed in as that database's own login (no SQL admin needed).
+function Invoke-OwnerSql($d, [string[]]$statements, [switch]$Scalar) {
+    $cn = New-Object System.Data.SqlClient.SqlConnection ((ConnStr $d.Db $d.Login $script:SqlPw[$d.Key]) + ';Connect Timeout=5')
+    try {
+        $cn.Open()
+        if ($Scalar) { $c = $cn.CreateCommand(); $c.CommandText = $statements[0]; return $c.ExecuteScalar() }
+        $tx = $cn.BeginTransaction()
+        foreach ($q in $statements) { $c = $cn.CreateCommand(); $c.Transaction = $tx; $c.CommandText = $q; [void]$c.ExecuteNonQuery() }
+        $tx.Commit()
+    } finally { $cn.Dispose() }
+}
+
+# Gives Admin read/write on BoL and Sales, and BoL/Sales read on Admin's shared tables.
+# Each database's owner login grants access to its own database, so no SQL admin or DBA is needed.
+# Returns $true when the read grants on Admin's shared tables were applied too.
+function Invoke-Grants([switch]$TablesOnly) {
+    Step 'SQL permissions between the three NSS databases'
+    Get-SqlPasswords
+    $problemsBefore = $script:Problems
+    $byKey = @{}; foreach ($d in $defs) { $byKey[$d.Key] = $d }
+
+    foreach ($d in $defs) {
+        try {
+            $q = "SELECT CAST(IS_ROLEMEMBER('db_owner') AS int) * 10 + CASE WHEN EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0) AND NOT EXISTS (SELECT 1 FROM sys.tables WHERE name LIKE '[_][_]EFMigrationsHistory[_]%') THEN 1 ELSE 0 END"
+            $v = [int](Invoke-OwnerSql $d $q -Scalar)
+            if ($v % 10 -eq 1) { Bad "$($d.Db) holds tables that are not from these apps. Wrong database? Nothing will be changed." }
+            if ($v -lt 10) { Bad "$($d.Login) is not owner (db_owner) of $($d.Db), so it can't let the other apps in, and the app can't create its tables. Only a SQL admin can fix this." }
+            else { Ok "$($d.Login) owns $($d.Db)" }
+        } catch { Bad "$($d.Login) cannot sign in to $($d.Db): $($_.Exception.Message)" }
+    }
+    if ($script:Problems -gt $problemsBefore) { throw 'Permissions not applied: fix the problem(s) above.' }
+
+    function New-User($l) { "IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'$l' OR sid = SUSER_SID(N'$l')) CREATE USER [$l] FOR LOGIN [$l];" }
+    $plan = [ordered]@{}
+    if (-not $TablesOnly) {
+        foreach ($k in 'Bol', 'Sales') {
+            $plan[$k] = @(
+                (New-User $AdminLogin),
+                "IF USER_ID(N'$AdminLogin') IS NOT NULL ALTER ROLE db_datareader ADD MEMBER [$AdminLogin];",
+                "IF USER_ID(N'$AdminLogin') IS NOT NULL ALTER ROLE db_datawriter ADD MEMBER [$AdminLogin];")
+        }
+    }
+    $hasTables = [int](Invoke-OwnerSql $byKey.Admin "SELECT COUNT(*) FROM sys.tables WHERE name = 'users'" -Scalar) -gt 0
+    $adminStmts = @()
+    foreach ($l in $BolLogin, $SalesLogin) {
+        $adminStmts += New-User $l
+        if ($hasTables) {
+            foreach ($t in 'users', 'user_roles', 'roles', 'role_permissions', 'platforms', 'platform_operators', 'products', 'portal_settings', 'sales_report_settings') {
+                $adminStmts += "IF OBJECT_ID(N'dbo.$t') IS NOT NULL AND USER_ID(N'$l') IS NOT NULL GRANT SELECT ON dbo.[$t] TO [$l];"
+            }
+        }
+    }
+    $plan['Admin'] = $adminStmts
+    if (-not $hasTables) { Info "$AdminDb has no tables yet: BoL/Sales read access to them is added after Admin's first start." }
+
+    Info "These statements will run on $SqlHost, each database signed in as its own login, all-or-nothing per database:"
+    foreach ($k in $plan.Keys) { Write-Host "    -- $($byKey[$k].Db)  (as $($byKey[$k].Login))"; $plan[$k] | ForEach-Object { Write-Host "    $_" } }
+    if ((Read-Host 'Type YES to run them') -cne 'YES') { Warn 'Permissions skipped (you did not type YES).'; return $false }
+    foreach ($k in $plan.Keys) {
+        try { Invoke-OwnerSql $byKey[$k] $plan[$k]; Ok "Applied $(@($plan[$k]).Count) statement(s) in $($byKey[$k].Db)" }
+        catch { Bad "$($byKey[$k].Db): $($_.Exception.Message) (nothing changed in this database)" }
+    }
+    return ($hasTables -and $script:Problems -eq $problemsBefore)
+}
+
+if ($Mode -eq 'Grants') {
+    [void](Invoke-Grants)
+    Test-SqlLogins $script:SqlPw
+    return
+}
+$script:ReadGrantsDone = $false
+if ($CheckSql -or $Mode -eq 'Deploy') { Get-SqlPasswords }
+if ($Mode -eq 'Deploy' -and $ApplyGrants) { $script:ReadGrantsDone = Invoke-Grants }
+$sqlPw = $script:SqlPw
+if ($sqlPw) { Test-SqlLogins $sqlPw }
 
 Step 'Summary of checks'
 Info "$script:Problems problem(s), $script:Warnings warning(s)."
 if ($Mode -eq 'Check') {
     Info "Deploy would create, for each app: app pool + site '<prefix><App>', folder under $InstallRoot, binding http *:<port>, nothing else in IIS."
-    if ($script:Problems -eq 0) { Ok 'Ready. Re-run with -Mode Deploy (or Update).' }
+    if ($script:Problems -eq 0) { Ok 'Ready. Run the script again and choose 5 (Deploy) or 6 (Update).' }
     return
 }
 if ($script:Problems -gt 0) { throw "Stopped before changing anything: fix the $script:Problems problem(s) above." }
@@ -469,7 +626,11 @@ try {
         Step 'Start (Admin first: it creates the shared key ring)'
         foreach ($d in ($sel | Sort-Object { if ($_.Key -eq 'Admin') { 0 } else { 1 } })) {
             Start-WebAppPool $d.Site -ErrorAction SilentlyContinue; Start-Website $d.Site
-            [void](Test-Health $d)
+            $healthy = Test-Health $d
+            if ($d.Key -eq 'Admin' -and $ApplyGrants -and -not $script:ReadGrantsDone) {
+                if ($healthy) { $script:ReadGrantsDone = Invoke-Grants -TablesOnly }
+                else { Warn 'Admin did not start, so BoL/Sales read grants were not applied. Fix Admin, then run -Mode Grants.' }
+            }
         }
         Step 'Next'
         Info "If BoL or Sales can't read supervisors/stations: now that Admin has created its tables, run section 3 of deploy\sql\nss-grants.sql, then recycle $SitePrefix`Bol and $SitePrefix`Sales."

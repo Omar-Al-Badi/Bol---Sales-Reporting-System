@@ -335,13 +335,16 @@ The HTTP check runs inside the container and needs `curl` or `wget`. Before enab
 Use [`deploy/Deploy-Nss.ps1`](deploy/Deploy-Nss.ps1). It is built for a Windows server that already hosts other sites: it never modifies existing IIS sites, app pools or databases, and puts the three apps on three separate ports. Run `Get-Help .\deploy\Deploy-Nss.ps1 -Full` for all options.
 
 1. After downloading the repo as a zip, unblock the scripts once: `Get-ChildItem .\deploy\*.ps1 | Unblock-File`.
-2. Install the ASP.NET Core 8 Hosting Bundle on the server if it is missing (the script tells you). It restarts IIS once, so do it in a quiet window.
-3. Build self-contained packages (on any Windows PC with the .NET 8 SDK): `.\deploy\Deploy-Nss.ps1 -Publish`.
-4. On the server, as Administrator, check without changing anything: `.\deploy\Deploy-Nss.ps1 -CheckSql`. It asks for the MSSQL IP and the three login passwords, and reports ports, names, folders and SQL permissions.
-5. Install: `.\deploy\Deploy-Nss.ps1 -Mode Deploy -OpenFirewall`. Defaults: Admin 8090, BoL 8091, Sales 8092 under `D:\apps\nss`.
-6. Later releases: `.\deploy\Deploy-Nss.ps1 -Mode Update -Apps Bol` (keeps settings, data and logs).
+2. Run `.\deploy\Deploy-Nss.ps1` with no options (PowerShell as Administrator) and pick from the menu, in this order:
+   - **3** Build the app packages (on any Windows PC with the .NET 8 SDK).
+   - **2** Check the server and the 3 SQL logins. Changes nothing.
+   - **5** Deploy (builds the apps first if they are missing and the .NET 8 SDK is installed). Defaults: Admin 8090, BoL 8091, Sales 8092 under `D:\apps\nss`. Say yes to the SQL permissions step: each database's own login lets the other apps in, so no SQL admin is needed. It shows every statement and runs nothing until you type YES.
+   - **6** Update, for later releases. Keeps settings, data and logs.
+3. If the Hosting Bundle is missing (the check tells you), install the ASP.NET Core 8 Hosting Bundle in a quiet window; it restarts IIS once.
 
-SQL grants for a DBA are in [`deploy/sql/nss-grants.sql`](deploy/sql/nss-grants.sql). Run its section 3 after Admin has started once.
+All menu choices are also available as options; see `Get-Help .\deploy\Deploy-Nss.ps1 -Full`.
+
+The same grants, for a DBA to run by hand, are in [`deploy/sql/nss-grants.sql`](deploy/sql/nss-grants.sql). Run its section 3 after Admin has started once.
 
 ## Project structure
 
