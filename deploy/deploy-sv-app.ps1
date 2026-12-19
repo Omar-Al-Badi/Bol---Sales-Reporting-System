@@ -35,29 +35,29 @@
       appsettings.Production.json, readable by Administrators and that app's own app pool.
 
 .EXAMPLE
-  # Easiest: run with no options and pick from the menu
-  .\deploy\Deploy-Nss.ps1
+  # Easiest: double-click deploy\deploy-sv-app.cmd (asks for admin itself), or run with no options:
+  .\deploy\deploy-sv-app.ps1
 
   # 0) After downloading the GitHub zip, unblock the scripts once (Windows marks downloaded files):
   Get-ChildItem .\deploy\*.ps1 | Unblock-File
 
   # 1) Look only (changes nothing)
-  .\deploy\Deploy-Nss.ps1 -AdminPort 8090 -BolPort 8091 -SalesPort 8092
+  .\deploy\deploy-sv-app.ps1 -AdminPort 8090 -BolPort 8091 -SalesPort 8092
 
   # 1a) Also test the 3 SQL logins and their permissions (asks for passwords, changes nothing)
-  .\deploy\Deploy-Nss.ps1 -CheckSql
+  .\deploy\deploy-sv-app.ps1 -CheckSql
 
   # 1b) Build the packages from this repo first (on any Windows PC with the .NET 8 SDK)
-  .\deploy\Deploy-Nss.ps1 -Publish
+  .\deploy\deploy-sv-app.ps1 -Publish
 
   # 1c) Let the script apply the SQL permissions (shows the statements, asks for YES)
-  .\deploy\Deploy-Nss.ps1 -Mode Grants
+  .\deploy\deploy-sv-app.ps1 -Mode Grants
 
   # 2) Install
-  .\deploy\Deploy-Nss.ps1 -Mode Deploy -PackageRoot C:\deploy\nss -ServerName 10.0.0.15 -SqlHost localhost
+  .\deploy\deploy-sv-app.ps1 -Mode Deploy -PackageRoot C:\deploy\nss -ServerName 10.0.0.15 -SqlHost localhost
 
   # 3) Later release
-  .\deploy\Deploy-Nss.ps1 -Mode Update -PackageRoot C:\deploy\nss-2027-01-10 -Apps Bol
+  .\deploy\deploy-sv-app.ps1 -Mode Update -PackageRoot C:\deploy\nss-2027-01-10 -Apps Bol
 #>
 [CmdletBinding()]
 param(
@@ -70,7 +70,8 @@ param(
     # Run dotnet publish (self-contained, win-x64) from this repo into PackageRoot first. Needs the .NET 8 SDK.
     [switch]$Publish,
 
-    [string]$InstallRoot = 'D:\apps\nss',
+    # Defaults to D:\apps\sv-app, or C:\apps\sv-app when this server has no D: drive.
+    [string]$InstallRoot = $(if (Test-Path 'D:\') { 'D:\apps\sv-app' } else { 'C:\apps\sv-app' }),
     [int]$AdminPort = 8090,
     [int]$BolPort   = 8091,
     [int]$SalesPort = 8092,
@@ -105,7 +106,32 @@ param(
     [string]$SitePrefix = 'NSS-'
 )
 
+# Run with no options = menu mode. The window then stays open at the end, and on any error, so nothing is missed.
+$__interactive = $PSBoundParameters.Count -eq 0
+
+# Menu mode without admin rights: ask Windows to reopen this script as Administrator (UAC prompt), in its own window.
+if ($__interactive) {
+    $__elevated = $true
+    try { $__elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch { }
+    if (-not $__elevated) {
+        Write-Host 'Opening the deployment menu as Administrator (Windows will ask for permission)...'
+        try {
+            Start-Process powershell.exe -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
+        } catch {
+            Write-Host "Could not start as Administrator: $($_.Exception.Message)" -ForegroundColor Red
+            Write-Host 'Your account may not be an administrator on this server. Someone with admin rights has to run it.'
+            [void](Read-Host 'Press Enter to close')
+        }
+        return
+    }
+}
+$__nssMain = {
+
 $ErrorActionPreference = 'Stop'
+
+# Join-Path fails on a drive that doesn't exist yet (e.g. no D: on this server), which would stop the checks
+# before they can report it. This plain version only joins the text.
+function Join-Path([string]$Path, [string]$ChildPath) { [IO.Path]::Combine($Path, $ChildPath) }
 Set-StrictMode -Version Latest
 
 # ---------------------------------------------------------------- helpers
@@ -118,7 +144,7 @@ $script:Problems = 0; $script:Warnings = 0; $script:SqlPw = $null; $script:LastS
 $script:Created = New-Object System.Collections.Generic.List[object]   # for rollback
 
 # ---------------------------------------------------------------- menu (when run with no options)
-if ($PSBoundParameters.Count -eq 0) {
+if ($__interactive) {
     function Ask($q, $def) { $a = (Read-Host "$q [$def]").Trim(); if ($a) { $a } else { "$def" } }
     function AskYes($q) { (Ask "$q (Y/N)" 'Y') -match '^[Yy]' }
     Write-Host ''
@@ -219,6 +245,9 @@ if ($Publish) {
 }
 
 if (-not $isAdmin) { throw 'Run this from an elevated PowerShell (Run as Administrator).' }
+if (-not (Get-Module -ListAvailable WebAdministration)) {
+    throw 'The IIS PowerShell module (WebAdministration) is missing. Install IIS with "IIS Management Scripts and Tools" (Server Manager > Web Server > Management Tools), then run this again.'
+}
 Import-Module WebAdministration
 $appcmd = Join-Path $env:windir 'system32\inetsrv\appcmd.exe'
 
@@ -257,7 +286,8 @@ foreach ($d in $sel) {
 Step 'Ports'
 $ports = $sel | ForEach-Object { $_.Port }
 if (@($ports | Select-Object -Unique).Count -ne @($ports).Count) { Bad 'The three ports must be different.' }
-$listening = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue)
+$listening = @(if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) { Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue }
+    else { netstat -ano -p tcp | ForEach-Object { if ($_ -match '^\s*TCP\s+\S+:(\d+)\s+\S+\s+LISTENING\s+(\d+)') { [pscustomobject]@{ LocalPort = [int]$matches[1]; OwningProcess = [int]$matches[2] } } } })
 $urlacl   = (netsh http show urlacl) -join "`n"
 $sslcert  = (netsh http show sslcert) -join "`n"
 $excluded = (netsh int ipv4 show excludedportrange protocol=tcp) | ForEach-Object {
@@ -271,7 +301,7 @@ foreach ($d in $sel) {
     $procs = $listening | Where-Object LocalPort -eq $p
     $ours = Get-Website -Name $d.Site -ErrorAction SilentlyContinue
     if ($procs -and -not $ours) {
-        $names = $procs | ForEach-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName } | Select-Object -Unique
+        $names = $procs | ForEach-Object { $pr = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; if ($pr) { $pr.ProcessName } else { "PID $($_.OwningProcess)" } } | Select-Object -Unique
         $issues += "a process is listening ($($names -join ', '); PID $(($procs.OwningProcess | Select-Object -Unique) -join ','))"
     }
     if ($urlacl -match ":$p/")  { $issues += 'HTTP.sys URL reservation exists (netsh http show urlacl)' }
@@ -711,7 +741,7 @@ try {
             Copy-Package $d
             Write-WebConfig $d
             Write-Settings $d $secrets
-            Set-Content (Join-Path $d.Path $marker) "Created by Deploy-Nss.ps1 on $stamp"
+            Set-Content (Join-Path $d.Path $marker) "Created by deploy-sv-app.ps1 on $stamp"
 
             $id = "IIS AppPool\$($d.Site)"
             icacls $d.Path /grant "${id}:(OI)(CI)RX" | Out-Null
@@ -788,4 +818,17 @@ catch {
 }
 finally {
     try { Stop-Transcript | Out-Null } catch { }
+}
+}   # end of $__nssMain
+
+try { . $__nssMain }
+catch {
+    Write-Host ''
+    Write-Host "  [ERROR] $($_.Exception.Message)" -ForegroundColor Red
+    if ($_.InvocationInfo) { Write-Host "  at line $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())" -ForegroundColor DarkGray }
+    Write-Host '  Nothing after this point was run. Copy the lines above when asking for help.'
+    if (-not $__interactive) { throw }
+}
+finally {
+    if ($__interactive) { Write-Host ''; [void](Read-Host 'Press Enter to close') }
 }

@@ -1,6 +1,6 @@
 /*
   Permissions for the three NSS apps on SQL Server. Run as a SQL admin (sysadmin or db owner).
-  Safe to re-run. Check first what each login already has with:  .\deploy\Deploy-Nss.ps1 -CheckSql
+  Safe to re-run. Check first what each login already has with:  .\deploy\deploy-sv-app.ps1 -CheckSql
 
   Databases and logins (already created):
     sv_admin_db  <- sv_admin_usr   (Admin)
