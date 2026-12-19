@@ -14,6 +14,8 @@
                   SQL admin or DBA is needed. Shows every statement and runs nothing until you type YES.
                   Only runs inside the three NSS databases. Run it again after Admin's first start
                   (or use -Mode Deploy -ApplyGrants, which does both at the right moments).
+    -Mode Rollback  Lists every saved version and IIS backup by date and lets you go back: put back an app's
+                  previous version, remove the NSS sites completely, or (last resort) restore a whole IIS backup.
     -Mode Update  Replaces app files of sites this script created (marked with .nss-managed),
                   one app at a time with app_offline.htm. Keeps settings, data and logs.
 
@@ -59,7 +61,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Check', 'Deploy', 'Update', 'Grants')]
+    [ValidateSet('Check', 'Deploy', 'Update', 'Grants', 'Rollback')]
     [string]$Mode = 'Check',
 
     # Folder holding the publish output: <PackageRoot>\admin, \bol, \sales. Defaults to <repo>\publish.
@@ -127,6 +129,7 @@ if ($PSBoundParameters.Count -eq 0) {
     Write-Host '   4  Set up SQL permissions between the 3 databases (uses your 3 app logins)'
     Write-Host '   5  Deploy the 3 apps (first install; builds them first if needed)'
     Write-Host '   6  Update apps that are already deployed (builds them first if needed)'
+    Write-Host '   7  Roll back to a previous version or IIS backup'
     Write-Host '   Q  Quit'
     $choice = Ask 'Choose' '1'
     switch ($choice) {
@@ -136,6 +139,7 @@ if ($PSBoundParameters.Count -eq 0) {
         '4' { $Mode = 'Grants' }
         '5' { $Mode = 'Deploy' }
         '6' { $Mode = 'Update' }
+        '7' { $Mode = 'Rollback' }
         default { return }
     }
     if ($choice -in '1', '2', '5', '6') {
@@ -146,6 +150,7 @@ if ($PSBoundParameters.Count -eq 0) {
         $BolPort   = [int](Ask 'BoL port' $BolPort)
         $SalesPort = [int](Ask 'Daily Sales port' $SalesPort)
     }
+    if ($choice -eq '7') { $InstallRoot = Ask 'Install folder on this server' $InstallRoot }
     if ($choice -eq '5') {
         $ServerName = Ask 'Address users type to reach this server (IP or name)' $ServerName
         $ApplyGrants = AskYes 'Also set up the SQL permissions between the 3 databases?'
@@ -169,6 +174,7 @@ $sharedKeys = Join-Path $InstallRoot 'shared\keys'
 $sharedDocs = Join-Path $InstallRoot 'shared\bol-documents'
 $marker = '.nss-managed'
 $logDir = Join-Path $InstallRoot '_deploy-logs'
+$releaseDir = Join-Path $InstallRoot '_releases'   # previous app versions, one folder per app and date
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 
 # ---------------------------------------------------------------- build when needed
@@ -233,7 +239,7 @@ Info "$(@($before.Sites).Count) existing sites, $(@($before.Pools).Count) app po
 $before.Sites | Format-Table Name, State, Bindings, Path -AutoSize | Out-String | Write-Host
 
 # ---------------------------------------------------------------- checks
-if ($Mode -ne 'Grants') {   # IIS checks are not needed to apply SQL grants
+if ($Mode -notin 'Grants', 'Rollback') {   # IIS checks are not needed to apply SQL grants or to roll back
 Step 'Prerequisites'
 $ancm = Get-WebGlobalModule | Where-Object Name -eq 'AspNetCoreModuleV2'
 if ($ancm) { Ok 'ASP.NET Core Module V2 is installed' }
@@ -309,6 +315,7 @@ if (-not (Test-Path "$drive\")) { Bad "Drive $drive does not exist." }
 
 }   # end of IIS checks
 
+if ($Mode -ne 'Rollback') {   # SQL checks and summary are not needed to roll back
 Step 'SQL Server reachability'
 if (-not $SqlHost) { $SqlHost = (Read-Host 'MSSQL server IP or name (e.g. 10.0.0.20)').Trim() }
 if (-not $SqlHost) { throw 'An MSSQL server IP or name is required (-SqlHost).' }
@@ -488,6 +495,8 @@ if ($Mode -eq 'Check') {
 }
 if ($script:Problems -gt 0) { throw "Stopped before changing anything: fix the $script:Problems problem(s) above." }
 
+}   # end of SQL checks and summary
+
 # ---------------------------------------------------------------- backup
 Step 'Backup'
 New-Item -ItemType Directory -Force $logDir | Out-Null
@@ -563,17 +572,118 @@ function Test-Health($d) {
 function Compare-Existing {
     Step 'Existing sites unchanged?'
     $after = Get-Snapshot; $changed = 0
-    foreach ($s in $before.Sites) {
+    $ours = @($defs | ForEach-Object Site)
+    foreach ($s in $before.Sites | Where-Object { $ours -notcontains $_.Name }) {
         $a = $after.Sites | Where-Object Name -eq $s.Name
         if (-not $a -or $a.State -ne $s.State -or $a.Bindings -ne $s.Bindings -or $a.Path -ne $s.Path -or $a.Pool -ne $s.Pool) {
             Bad "Site '$($s.Name)' differs from the snapshot"; $changed++ }
     }
-    foreach ($p in $before.Pools) {
+    foreach ($p in $before.Pools | Where-Object { $ours -notcontains $_.Name }) {
         $a = $after.Pools | Where-Object Name -eq $p.Name
         if (-not $a -or $a.State -ne $p.State) { Bad "App pool '$($p.Name)' differs from the snapshot"; $changed++ }
     }
-    if ($changed -eq 0) { Ok "All $(@($before.Sites).Count) existing sites and $(@($before.Pools).Count) pools are as they were." }
+    $n = @($before.Sites | Where-Object { $ours -notcontains $_.Name }).Count
+    if ($changed -eq 0) { Ok "All $n other sites and their app pools are as they were." }
 }
+
+# ---------------------------------------------------------------- versions and rollback
+function Save-Release($d, $reason) {
+    $exe = Join-Path $d.Path $d.Exe
+    if (-not (Test-Path $exe)) { return $null }
+    $base = Join-Path (Join-Path $releaseDir $d.Folder) $stamp; $dest = $base; $n = 1
+    while (Test-Path $dest) { $n++; $dest = "$base-$n" }   # never overwrite an earlier saved version
+    # Settings (with passwords), data and logs stay where they are; a rollback never replaces them.
+    robocopy $d.Path $dest /E /XD data logs /XF appsettings.Production.json app_offline.htm /NFL /NDL /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "Could not save the current $($d.Key) version (robocopy exit $LASTEXITCODE)" }
+    [ordered]@{ App = $d.Key; BuiltAt = (Get-Item $exe).LastWriteTime.ToString('yyyy-MM-dd HH:mm')
+                SavedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Reason = $reason } |
+        ConvertTo-Json | Set-Content (Join-Path $dest 'release.json')
+    Ok "Current $($d.Key) version (built $((Get-Item $exe).LastWriteTime.ToString('yyyy-MM-dd HH:mm'))) saved to $dest"
+    $dest
+}
+
+function Get-Releases {
+    foreach ($d in $defs) {
+        $dir = Join-Path $releaseDir $d.Folder
+        if (-not (Test-Path $dir)) { continue }
+        Get-ChildItem $dir -Directory | Sort-Object Name -Descending | ForEach-Object {
+            $meta = Join-Path $_.FullName 'release.json'
+            $m = if (Test-Path $meta) { Get-Content $meta -Raw | ConvertFrom-Json } else { $null }
+            [pscustomobject]@{ App = $d; Path = $_.FullName
+                BuiltAt = if ($m) { $m.BuiltAt } else { '?' }; SavedAt = if ($m) { $m.SavedAt } else { $_.Name }
+                Reason = if ($m) { $m.Reason } else { '' } }
+        }
+    }
+}
+
+# Puts an app's saved version back. Keeps the server's settings, data and logs, and saves the version it replaces first.
+function Restore-Release($rel) {
+    $d = $rel.App
+    if (-not (Test-Path (Join-Path $d.Path $marker))) { throw "$($d.Path) was not created by this script; refusing to change it." }
+    Step "Roll back $($d.Key) to the version built $($rel.BuiltAt)"
+    [void](Save-Release $d "replaced by rollback to the version built $($rel.BuiltAt)")
+    $off = Join-Path $d.Path 'app_offline.htm'
+    '<html><body><h2>Updating, back in a minute.</h2></body></html>' | Set-Content $off
+    Start-Sleep 3
+    try {
+        robocopy $rel.Path $d.Path /MIR /R:2 /W:2 /NFL /NDL /NP /XD data logs /XF appsettings.Production.json web.config $marker app_offline.htm release.json | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "robocopy failed (exit $LASTEXITCODE)" }
+    } finally { Remove-Item $off -ErrorAction SilentlyContinue }
+    if (Test-Health $d) { Ok "$($d.Key) is back on the version built $($rel.BuiltAt)" }
+}
+
+function Remove-NssSites {
+    Step 'Remove the NSS sites'
+    foreach ($d in $defs) {
+        if (-not (Test-Path (Join-Path $d.Path $marker))) { Info "$($d.Site): not installed by this script, skipped"; continue }
+        if (Get-Website -Name $d.Site -ErrorAction SilentlyContinue) { Stop-Website $d.Site -ErrorAction SilentlyContinue; Remove-Website -Name $d.Site; Ok "Removed site $($d.Site)" }
+        if (Test-Path "IIS:\AppPools\$($d.Site)") { Remove-WebAppPool -Name $d.Site; Ok "Removed app pool $($d.Site)" }
+        Rename-Item $d.Path "$($d.Path).removed-$stamp"
+        Ok "Folder kept as $($d.Path).removed-$stamp (settings and data are inside)"
+    }
+    Get-NetFirewallRule -Group 'NSS Apps' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    Info "The shared key ring and BoL documents in $(Split-Path $sharedKeys) were kept. The databases were not touched."
+}
+
+function Invoke-Rollback {
+    Step 'What you can go back to'
+    $rels = @(Get-Releases)
+    $iis = @(& $appcmd list backup | ForEach-Object { if ($_ -match 'BACKUP "(pre-nss-[^"]+)"') { $matches[1] } } |
+             Where-Object { $_ -ne "pre-nss-$stamp" } | Sort-Object -Descending)
+    $items = @(); $i = 0
+    if ($rels.Count -eq 0) { Info 'No saved app versions yet (they are saved by each Update and Rollback).' }
+    foreach ($r in $rels) {
+        $i++; $items += @{ Kind = 'App'; Rel = $r }
+        $why = if ($r.Reason) { "; $($r.Reason)" } else { '' }
+        Write-Host ("   {0,2}  {1,-6} version built {2}  (saved {3}{4})" -f $i, $r.App.Key, $r.BuiltAt, $r.SavedAt, $why)
+    }
+    Write-Host '    R  Remove the NSS sites completely (other sites and the databases are not touched)'
+    foreach ($b in $iis) {
+        $when = if ($b -match 'pre-nss-(\d{8})-(\d{2})(\d{2})') { [datetime]::ParseExact($matches[1], 'yyyyMMdd', $null).ToString('yyyy-MM-dd') + " $($matches[2]):$($matches[3])" } else { $b }
+        $i++; $items += @{ Kind = 'Iis'; Name = $b }
+        Write-Host ("   {0,2}  Whole IIS configuration as it was on {1}, before an NSS run  (last resort)" -f $i, $when)
+    }
+    Write-Host '    Q  Quit without changing anything'
+    $c = (Read-Host 'Choose').Trim()
+    if ($c -match '^[Rr]$') {
+        if ((Read-Host 'Type YES to remove the 3 NSS sites') -cne 'YES') { Warn 'Nothing changed.'; return }
+        Remove-NssSites; return
+    }
+    if ($c -notmatch '^\d+$' -or [int]$c -lt 1 -or [int]$c -gt $items.Count) { Info 'Nothing changed.'; return }
+    $pick = $items[[int]$c - 1]
+    if ($pick.Kind -eq 'App') {
+        if ((Read-Host "Type YES to put $($pick.Rel.App.Key) back to the version built $($pick.Rel.BuiltAt)") -cne 'YES') { Warn 'Nothing changed.'; return }
+        Restore-Release $pick.Rel; return
+    }
+    Warn 'This restores ALL of IIS (every site, app pool and binding, including other apps) to that moment.'
+    Warn 'Any IIS change made since then, by anyone, will be undone. Prefer the options above when they are enough.'
+    if ((Read-Host "Type RESTORE IIS to restore $($pick.Name)") -cne 'RESTORE IIS') { Warn 'Nothing changed.'; return }
+    & $appcmd restore backup $pick.Name | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "appcmd restore failed (exit $LASTEXITCODE)" }
+    Ok "IIS restored to $($pick.Name). The configuration from just before this restore is saved as pre-nss-$stamp."
+    $script:SkipCompare = $true
+}
+$script:SkipCompare = $false
 
 # ---------------------------------------------------------------- deploy
 try {
@@ -640,17 +750,21 @@ try {
     if ($Mode -eq 'Update') {
         foreach ($d in $sel) {
             Step "Update $($d.Key)"
-            $bak = Join-Path $logDir "$($d.Folder)-before-$stamp"
-            robocopy $d.Path $bak /E /XD data logs /NFL /NDL /NP | Out-Null
-            Ok "Previous files saved to $bak"
+            $saved = Save-Release $d 'replaced by an update'
             $off = Join-Path $d.Path 'app_offline.htm'
             '<html><body><h2>Updating, back in a minute.</h2></body></html>' | Set-Content $off
             Start-Sleep 3
             try { Copy-Package $d } finally { Remove-Item $off -ErrorAction SilentlyContinue }
-            [void](Test-Health $d)
+            if (-not (Test-Health $d) -and $saved) {
+                if ((Read-Host "$($d.Key) did not start. Put the previous version back now? (Y/N) [Y]").Trim() -notmatch '^[Nn]') {
+                    $rel = @(Get-Releases | Where-Object { $_.Path -eq $saved })[0]
+                    Restore-Release $rel
+                }
+            }
         }
     }
-    Compare-Existing
+    if ($Mode -eq 'Rollback') { Invoke-Rollback }
+    if (-not $script:SkipCompare) { Compare-Existing }
 }
 catch {
     Bad "Error: $($_.Exception.Message)"

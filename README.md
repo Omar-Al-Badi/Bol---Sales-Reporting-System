@@ -340,6 +340,7 @@ Use [`deploy/Deploy-Nss.ps1`](deploy/Deploy-Nss.ps1). It is built for a Windows 
    - **2** Check the server and the 3 SQL logins. Changes nothing.
    - **5** Deploy (builds the apps first if they are missing and the .NET 8 SDK is installed). Defaults: Admin 8090, BoL 8091, Sales 8092 under `D:\apps\nss`. Say yes to the SQL permissions step: each database's own login lets the other apps in, so no SQL admin is needed. It shows every statement and runs nothing until you type YES.
    - **6** Update, for later releases. Keeps settings, data and logs.
+   - **7** Roll back. Lists every saved app version and IIS backup by date: put an app back to an earlier version, remove the NSS sites completely, or (last resort) restore a whole IIS backup. Each Update saves the version it replaces in `D:\apps\nss\_releases`, and offers to put it back if the new version doesn't start.
 3. If the Hosting Bundle is missing (the check tells you), install the ASP.NET Core 8 Hosting Bundle in a quiet window; it restarts IIS once.
 
 All menu choices are also available as options; see `Get-Help .\deploy\Deploy-Nss.ps1 -Full`.
