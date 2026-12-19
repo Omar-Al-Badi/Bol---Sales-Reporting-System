@@ -332,32 +332,16 @@ The HTTP check runs inside the container and needs `curl` or `wget`. Before enab
 
 ## IIS deployment
 
-1. Install .NET 8 Hosting Bundle on Windows Server.
-2. Publish:
+Use [`deploy/Deploy-Nss.ps1`](deploy/Deploy-Nss.ps1). It is built for a Windows server that already hosts other sites: it never modifies existing IIS sites, app pools or databases, and puts the three apps on three separate ports. Run `Get-Help .\deploy\Deploy-Nss.ps1 -Full` for all options.
 
-   ```powershell
-   .\deploy\publish.ps1 -App Admin -OutputPath C:\inetpub\PortalAdmin
-   .\deploy\publish.ps1 -App Bol -OutputPath C:\inetpub\PortalBol
-   .\deploy\publish.ps1 -App Sales -OutputPath C:\inetpub\PortalSales
-   ```
+1. After downloading the repo as a zip, unblock the scripts once: `Get-ChildItem .\deploy\*.ps1 | Unblock-File`.
+2. Install the ASP.NET Core 8 Hosting Bundle on the server if it is missing (the script tells you). It restarts IIS once, so do it in a quiet window.
+3. Build self-contained packages (on any Windows PC with the .NET 8 SDK): `.\deploy\Deploy-Nss.ps1 -Publish`.
+4. On the server, as Administrator, check without changing anything: `.\deploy\Deploy-Nss.ps1 -CheckSql`. It asks for the MSSQL IP and the three login passwords, and reports ports, names, folders and SQL permissions.
+5. Install: `.\deploy\Deploy-Nss.ps1 -Mode Deploy -OpenFirewall`. Defaults: Admin 8090, BoL 8091, Sales 8092 under `D:\apps\nss`.
+6. Later releases: `.\deploy\Deploy-Nss.ps1 -Mode Update -Apps Bol` (keeps settings, data and logs).
 
-3. Configure one IIS site per app (run as Administrator), each with its own app pool:
-
-   ```powershell
-   .\deploy\iis-setup.ps1 -SiteName PortalAdmin -AppPoolName PortalAdmin -PhysicalPath C:\inetpub\PortalAdmin -Port 8080
-   .\deploy\iis-setup.ps1 -SiteName PortalBol -AppPoolName PortalBol -PhysicalPath C:\inetpub\PortalBol -Port 8081
-   .\deploy\iis-setup.ps1 -SiteName PortalSales -AppPoolName PortalSales -PhysicalPath C:\inetpub\PortalSales -Port 8082
-   ```
-
-   Point `DataProtection:KeysPath` of all three at one folder that every app pool can read (Admin's pool needs write), and Admin's `DataStorage:DocumentsPath` at BoL's documents folder.
-
-4. Opt into prod (`App:DeploymentMode` is `"dev"` in the committed base file). Either copy [`appsettings.Production.example.json`](src/Admin.Web/appsettings.Production.example.json) to `appsettings.Production.json` on the server and fill values, or set `DEPLOYMENT_MODE=prod` plus secrets via IIS **Configuration Editor** or `web.config` `<environmentVariables>`:
-   - `SECRET_KEY`
-   - `DATABASE_PROVIDER` (required in prod; the app refuses to start without it, so add it to `web.config` before the next start)
-   - `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` (first run only), **or** `SETUP_TOKEN` and use the bootstrap API (see [First-run credentials](#first-run-credentials))
-   - SMTP/SMS settings (or configure via Admin App Configuration UI)
-
-Ensure the app pool identity has **Modify** access to `data/` and `logs/` (the setup script grants this).
+SQL grants for a DBA are in [`deploy/sql/nss-grants.sql`](deploy/sql/nss-grants.sql). Run its section 3 after Admin has started once.
 
 ## Project structure
 
@@ -372,7 +356,6 @@ src/
   Bol.Web/                BoL app: supervisor sign-in and bill upload
   Sales.Web/              Daily Sales app: supervisor sign-in and the sales form
 deploy/
-  web.config                    IIS in-process hosting
-  publish.ps1                   Publish script
-  iis-setup.ps1                 IIS site setup
+  Deploy-Nss.ps1                Check, deploy and update the three apps on IIS
+  sql/nss-grants.sql            SQL Server permissions for the three logins
 ```

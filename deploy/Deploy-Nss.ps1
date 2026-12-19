@@ -1,0 +1,516 @@
+<#
+.SYNOPSIS
+  Safely deploys NSS Admin, BoL and Daily Sales to IIS on a server that already hosts other sites.
+
+.DESCRIPTION
+  Three modes:
+    -Mode Check   (default) Read-only. Snapshots the server, checks ports, names, folders and prerequisites,
+                  and prints what Deploy would do. Changes nothing.
+    -Mode Deploy  First install. Creates 3 app pools, 3 sites on 3 ports, folders, ACLs, web.config,
+                  appsettings.Production.json, and firewall rules. Refuses to touch anything it did not create.
+                  If any step fails, it removes only what this run created.
+    -Mode Update  Replaces app files of sites this script created (marked with .nss-managed),
+                  one app at a time with app_offline.htm. Keeps settings, data and logs.
+
+  Safety rules:
+    * Never modifies, stops or rebinds an existing site or app pool.
+    * Refuses a port already used by an IIS binding, a listening process, an HTTP.sys reservation,
+      or a Windows excluded port range.
+    * Refuses an install folder that overlaps an existing site's folder.
+    * Backs up IIS config (appcmd add backup) and writes a JSON snapshot of all sites before changing anything.
+    * Afterwards compares every pre-existing site and pool with the snapshot and reports any difference.
+    * Does not install the Hosting Bundle, create databases or run migrations; it tells you if they are missing.
+    * Never writes to SQL Server. It only signs in and reads permission and table information.
+    * Refuses a target database that already holds tables from something else (wrong name typed),
+      and warns if a login can reach other databases or is sysadmin.
+    * No passwords in the script or the repo: they are typed at a prompt and only written into each app's
+      appsettings.Production.json, readable by Administrators and that app's own app pool.
+
+.EXAMPLE
+  # 0) After downloading the GitHub zip, unblock the scripts once (Windows marks downloaded files):
+  Get-ChildItem .\deploy\*.ps1 | Unblock-File
+
+  # 1) Look only (changes nothing)
+  .\deploy\Deploy-Nss.ps1 -AdminPort 8090 -BolPort 8091 -SalesPort 8092
+
+  # 1a) Also test the 3 SQL logins and their permissions (asks for passwords, changes nothing)
+  .\deploy\Deploy-Nss.ps1 -CheckSql
+
+  # 1b) Build the packages from this repo first (on any Windows PC with the .NET 8 SDK)
+  .\deploy\Deploy-Nss.ps1 -Publish
+
+  # 2) Install
+  .\deploy\Deploy-Nss.ps1 -Mode Deploy -PackageRoot C:\deploy\nss -ServerName 10.0.0.15 -SqlHost localhost
+
+  # 3) Later release
+  .\deploy\Deploy-Nss.ps1 -Mode Update -PackageRoot C:\deploy\nss-2027-01-10 -Apps Bol
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet('Check', 'Deploy', 'Update')]
+    [string]$Mode = 'Check',
+
+    # Folder holding the publish output: <PackageRoot>\admin, \bol, \sales. Defaults to <repo>\publish.
+    [string]$PackageRoot = (Join-Path (Split-Path -Parent $PSScriptRoot) 'publish'),
+
+    # Run dotnet publish (self-contained, win-x64) from this repo into PackageRoot first. Needs the .NET 8 SDK.
+    [switch]$Publish,
+
+    [string]$InstallRoot = 'D:\apps\nss',
+    [int]$AdminPort = 8090,
+    [int]$BolPort   = 8091,
+    [int]$SalesPort = 8092,
+
+    # Name or IP users type in the browser (used for the BoL <-> Sales switch links). Defaults to this machine's name.
+    [string]$ServerName = $env:COMPUTERNAME,
+
+    # MSSQL server IP or name, and port. Asked for when not given.
+    [string]$SqlHost = '',
+    [int]$SqlPort = 0,
+    [string]$AdminDb = 'sv_admin_db',
+    [string]$BolDb   = 'bol_db',
+    [string]$SalesDb = 'sales_db',
+    # One SQL login per app. BoL and Sales also use theirs to read Admin's shared tables; Admin uses its own to read/write BoL and Sales.
+    [string]$AdminLogin = 'sv_admin_usr',
+    [string]$BolLogin   = 'bol_db_usr',
+    [string]$SalesLogin = 'sales_db_usr',
+
+    # In Check mode, also sign in with the 3 logins and report their permissions (asks for the passwords).
+    [switch]$CheckSql,
+
+    # By default Deploy stops if a login is sysadmin or can open databases other than the NSS ones.
+    # Pass this only if your DBA confirms the extra access is intended.
+    [switch]$AllowBroadLogins,
+
+    [switch]$OpenFirewall,
+    [ValidateSet('Admin', 'Bol', 'Sales')] [string[]]$Apps = @('Admin', 'Bol', 'Sales'),
+    [string]$SitePrefix = 'NSS-'
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+# ---------------------------------------------------------------- helpers
+function Info($m) { Write-Host "  $m" }
+function Ok($m)   { Write-Host "  [ok]   $m" -ForegroundColor Green }
+function Warn($m) { Write-Host "  [warn] $m" -ForegroundColor Yellow; $script:Warnings++ }
+function Bad($m)  { Write-Host "  [FAIL] $m" -ForegroundColor Red;    $script:Problems++ }
+function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
+$script:Problems = 0; $script:Warnings = 0
+$script:Created = New-Object System.Collections.Generic.List[object]   # for rollback
+
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+$defs = @(
+    @{ Key='Admin'; Folder='admin'; Exe='Admin.Web.exe'; Port=$AdminPort; Db=$AdminDb; Login=$AdminLogin },
+    @{ Key='Bol';   Folder='bol';   Exe='Bol.Web.exe';   Port=$BolPort;   Db=$BolDb;   Login=$BolLogin   },
+    @{ Key='Sales'; Folder='sales'; Exe='Sales.Web.exe'; Port=$SalesPort; Db=$SalesDb; Login=$SalesLogin }
+) | ForEach-Object {
+    $_.Site = "$SitePrefix$($_.Key)"; $_.Path = Join-Path $InstallRoot $_.Folder
+    $_.Pkg = Join-Path $PackageRoot $_.Folder; [pscustomobject]$_
+}
+$sel = $defs | Where-Object { $Apps -contains $_.Key }
+$sharedKeys = Join-Path $InstallRoot 'shared\keys'
+$sharedDocs = Join-Path $InstallRoot 'shared\bol-documents'
+$marker = '.nss-managed'
+$logDir = Join-Path $InstallRoot '_deploy-logs'
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+
+# ---------------------------------------------------------------- publish (optional)
+if ($Publish) {
+    Step "Publishing to $PackageRoot"
+    $repo = Split-Path -Parent $PSScriptRoot
+    if (-not (Test-Path (Join-Path $repo 'Portal.slnx'))) { throw "Portal.slnx not found in $repo; keep this script in the repo's deploy folder." }
+    if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'dotnet SDK not found. Install the .NET 8 SDK on the build PC (not needed on the server).' }
+    foreach ($d in $sel) {
+        $out = Join-Path $PackageRoot $d.Folder
+        if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+        dotnet publish (Join-Path $repo "src\$($d.Key).Web") -c Release -r win-x64 --self-contained true -o $out
+        if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($d.Key)" }
+        foreach ($leak in 'appsettings.Development.json', 'appsettings.Production.json') { Remove-Item (Join-Path $out $leak) -ErrorAction SilentlyContinue }
+        Ok "Published $($d.Key) to $out"
+    }
+    if (-not (Test-Path "$env:windir\system32\inetsrv\appcmd.exe")) { Ok 'Done. Copy the publish folder and this repo''s deploy folder to the server.'; return }
+}
+
+if (-not $isAdmin) { throw 'Run this from an elevated PowerShell (Run as Administrator).' }
+Import-Module WebAdministration
+$appcmd = Join-Path $env:windir 'system32\inetsrv\appcmd.exe'
+
+# ---------------------------------------------------------------- snapshot
+function Get-Snapshot {
+    [pscustomobject]@{
+        Sites = @(Get-Website | ForEach-Object {
+            [pscustomobject]@{ Name=$_.Name; State=$_.State; Path=$_.PhysicalPath; Pool=$_.ApplicationPool
+                Bindings=(@($_.bindings.Collection | ForEach-Object { "$($_.protocol) $($_.bindingInformation)" }) -join '; ') } })
+        Pools = @(Get-ChildItem IIS:\AppPools | ForEach-Object {
+            [pscustomobject]@{ Name=$_.Name; State=$_.State; Runtime=$_.managedRuntimeVersion; Identity=$_.processModel.identityType } })
+    }
+}
+
+Step "Server snapshot ($Mode mode)"
+$before = Get-Snapshot
+Info "$(@($before.Sites).Count) existing sites, $(@($before.Pools).Count) app pools:"
+$before.Sites | Format-Table Name, State, Bindings, Path -AutoSize | Out-String | Write-Host
+
+# ---------------------------------------------------------------- checks
+Step 'Prerequisites'
+$ancm = Get-WebGlobalModule | Where-Object Name -eq 'AspNetCoreModuleV2'
+if ($ancm) { Ok 'ASP.NET Core Module V2 is installed' }
+else { Bad 'AspNetCoreModuleV2 missing: install the ASP.NET Core 8 Hosting Bundle in a quiet window (it restarts IIS once), then re-run.' }
+
+foreach ($d in $sel) {
+    $exe = Join-Path $d.Pkg $d.Exe
+    if (Test-Path $exe) { Ok "Package found: $exe" }
+    else { Bad "Missing $exe. Publish with: dotnet publish src/$($d.Key).Web -c Release -r win-x64 --self-contained true -o publish/$($d.Folder)" }
+    foreach ($leak in 'appsettings.Development.json', 'appsettings.Production.json') {
+        if (Test-Path (Join-Path $d.Pkg $leak)) { Warn "$($d.Pkg)\$leak came from the build machine; it will NOT be copied." }
+    }
+}
+
+Step 'Ports'
+$ports = $sel | ForEach-Object { $_.Port }
+if (@($ports | Select-Object -Unique).Count -ne @($ports).Count) { Bad 'The three ports must be different.' }
+$listening = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue)
+$urlacl   = (netsh http show urlacl) -join "`n"
+$sslcert  = (netsh http show sslcert) -join "`n"
+$excluded = (netsh int ipv4 show excludedportrange protocol=tcp) | ForEach-Object {
+    if ($_ -match '^\s*(\d+)\s+(\d+)') { [pscustomobject]@{ From=[int]$matches[1]; To=[int]$matches[2] } } }
+
+foreach ($d in $sel) {
+    $p = $d.Port; $issues = @()
+    $iisUsers = Get-Website | Where-Object { $_.Name -ne $d.Site } | Where-Object {
+        $_.bindings.Collection | Where-Object { ($_.bindingInformation -split ':')[1] -eq "$p" } }
+    if ($iisUsers) { $issues += "IIS site(s) already bound: $(($iisUsers.Name) -join ', ')" }
+    $procs = $listening | Where-Object LocalPort -eq $p
+    $ours = Get-Website -Name $d.Site -ErrorAction SilentlyContinue
+    if ($procs -and -not $ours) {
+        $names = $procs | ForEach-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName } | Select-Object -Unique
+        $issues += "a process is listening ($($names -join ', '); PID $(($procs.OwningProcess | Select-Object -Unique) -join ','))"
+    }
+    if ($urlacl -match ":$p/")  { $issues += 'HTTP.sys URL reservation exists (netsh http show urlacl)' }
+    if ($sslcert -match ":$p\b") { $issues += 'HTTP.sys SSL certificate binding exists (netsh http show sslcert)' }
+    if ($excluded | Where-Object { $p -ge $_.From -and $p -le $_.To }) { $issues += 'inside a Windows excluded port range (Hyper-V/WinNAT)' }
+    if ($p -lt 1024) { $issues += 'below 1024; pick a high port' }
+    if ($issues) { Bad "Port $p ($($d.Key)): $($issues -join '; ')" } else { Ok "Port $p is free for $($d.Key)" }
+}
+
+Step 'Names and folders'
+$root = [IO.Path]::GetFullPath($InstallRoot).TrimEnd('\') + '\'
+foreach ($s in $before.Sites) {
+    if (-not $s.Path) { continue }
+    $sp = [Environment]::ExpandEnvironmentVariables($s.Path)
+    try { $sp = [IO.Path]::GetFullPath($sp).TrimEnd('\') + '\' } catch { continue }
+    if ($sel.Site -contains $s.Name) { continue }
+    if ($sp.StartsWith($root, 'OrdinalIgnoreCase') -or $root.StartsWith($sp, 'OrdinalIgnoreCase')) {
+        Bad "InstallRoot $InstallRoot overlaps existing site '$($s.Name)' at $($s.Path)"
+    }
+}
+foreach ($d in $sel) {
+    $site = Get-Website -Name $d.Site -ErrorAction SilentlyContinue
+    $pool = Test-Path "IIS:\AppPools\$($d.Site)"
+    $managed = Test-Path (Join-Path $d.Path $marker)
+    switch ($Mode) {
+        'Deploy' {
+            if ($site) { Bad "Site '$($d.Site)' already exists. Use -Mode Update, or a different -SitePrefix." }
+            if ($pool) { Bad "App pool '$($d.Site)' already exists." }
+            if ((Test-Path $d.Path) -and (Get-ChildItem $d.Path -Force | Select-Object -First 1)) { Bad "Folder $($d.Path) is not empty." }
+            if (-not $site -and -not $pool) { Ok "'$($d.Site)' is a new name" }
+        }
+        'Update' {
+            if (-not $site -or -not $managed) { Bad "'$($d.Site)' at $($d.Path) was not created by this script (no $marker). Refusing to update it." }
+            else { Ok "'$($d.Site)' is managed by this script" }
+        }
+        default { if ($site) { Info "'$($d.Site)' exists (managed: $managed)" } else { Ok "'$($d.Site)' is a new name" } }
+    }
+}
+$drive = Split-Path -Qualifier $InstallRoot
+if (-not (Test-Path "$drive\")) { Bad "Drive $drive does not exist." }
+
+Step 'SQL Server reachability'
+if (-not $SqlHost) { $SqlHost = (Read-Host 'MSSQL server IP or name (e.g. 10.0.0.20)').Trim() }
+if (-not $SqlHost) { throw 'An MSSQL server IP or name is required (-SqlHost).' }
+if ($SqlPort -eq 0) { $in = (Read-Host 'MSSQL port [1433]').Trim(); $SqlPort = if ($in) { [int]$in } else { 1433 } }
+Info "Using $SqlHost`:$SqlPort"
+if (@($AdminDb, $BolDb, $SalesDb | Select-Object -Unique).Count -ne 3) { Bad 'The three database names must be different.' }
+try {
+    $tcp = New-Object Net.Sockets.TcpClient
+    if ($tcp.ConnectAsync($SqlHost, $SqlPort).Wait(3000)) { Ok "$SqlHost`:$SqlPort answers" } else { Warn "$SqlHost`:$SqlPort did not answer in 3 s" }
+    $tcp.Dispose()
+} catch { Warn "Could not reach $SqlHost`:$SqlPort ($($_.Exception.Message))" }
+Info "Databases expected: $AdminDb, $BolDb, $SalesDb (logins $AdminLogin, $BolLogin, $SalesLogin)."
+
+function Read-Plain($prompt) {
+    $s = Read-Host $prompt -AsSecureString
+    [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+}
+function ConnStr($db, $user, $pw) { "Server=$SqlHost,$SqlPort;Database=$db;User Id=$user;Password=$pw;TrustServerCertificate=True" }
+
+# Signs in as $user to $db and returns what that login may do there, or $null if it can't connect.
+function Get-SqlRights($db, $user, $pw) {
+    $q = @"
+SELECT IS_ROLEMEMBER('db_owner') AS owner,
+       IS_ROLEMEMBER('db_datareader') AS reader,
+       IS_ROLEMEMBER('db_datawriter') AS writer,
+       HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE') AS createtable,
+       HAS_PERMS_BY_NAME('dbo', 'SCHEMA', 'ALTER') AS alterschema,
+       HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'SELECT') AS sel,
+       HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'INSERT') AS ins,
+       HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'UPDATE') AS upd,
+       HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'DELETE') AS del,
+       IS_SRVROLEMEMBER('sysadmin') AS sysadmin,
+       (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0) AS tablecount,
+       (SELECT COUNT(*) FROM sys.tables WHERE name LIKE '[_][_]EFMigrationsHistory[_]%') AS ourhistory,
+       (SELECT COUNT(*) FROM sys.databases WHERE database_id > 4 AND HAS_DBACCESS(name) = 1) AS dbaccess
+"@
+    $cn = New-Object System.Data.SqlClient.SqlConnection ((ConnStr $db $user $pw) + ';Connect Timeout=5')
+    try {
+        $cn.Open(); $cmd = $cn.CreateCommand(); $cmd.CommandText = $q; $rd = $cmd.ExecuteReader(); [void]$rd.Read()
+        $o = [ordered]@{}; for ($i = 0; $i -lt $rd.FieldCount; $i++) { $v = $rd.GetValue($i); $n = $rd.GetName($i)
+            $o[$n] = if ($n -in 'tablecount', 'ourhistory', 'dbaccess') { [int]$v } else { $v -eq 1 } }
+        # Role membership counts as the matching rights; db_owner counts as everything.
+        foreach ($k in 'sel') { $o[$k] = $o[$k] -or $o.reader -or $o.owner }
+        foreach ($k in 'ins', 'upd', 'del') { $o[$k] = $o[$k] -or $o.writer -or $o.owner }
+        foreach ($k in 'createtable', 'alterschema') { $o[$k] = $o[$k] -or $o.owner }
+        [pscustomobject]$o
+    } catch { Write-Verbose $_.Exception.Message; $script:LastSqlError = $_.Exception.Message; $null } finally { $cn.Dispose() }
+}
+
+function Test-SqlLogins($pw) {
+    Step 'SQL logins and permissions'
+    # 1) Each app on its own database: needs to create/alter tables, because the apps apply their migrations on start.
+    foreach ($d in $defs) {
+        $r = Get-SqlRights $d.Db $d.Login $pw[$d.Key]
+        if (-not $r) { Bad "$($d.Login) cannot sign in to $($d.Db): $script:LastSqlError"; continue }
+        # Never let the apps create their tables inside a database that belongs to something else.
+        if ($r.tablecount -gt 0 -and $r.ourhistory -eq 0) {
+            Bad "$($d.Db) already has $($r.tablecount) table(s) that are not from these apps. Wrong database name? Refusing to use it."
+        } elseif ($r.tablecount -eq 0) { Ok "$($d.Db) is empty (new database)" }
+        else { Ok "$($d.Db) holds this app's tables from an earlier deploy" }
+        $broad = if ($AllowBroadLogins) { 'Warn' } else { 'Bad' }
+        if ($r.sysadmin) { & $broad "$($d.Login) is sysadmin: it could change every database on this server. Ask for a login limited to its own database, or pass -AllowBroadLogins." }
+        $expected = if ($d.Key -eq 'Admin') { 3 } else { 2 }
+        if ($r.dbaccess -gt $expected) { & $broad "$($d.Login) can open $($r.dbaccess) user databases; it needs only $expected. The apps only use the databases named here, but a narrower login is safer. Pass -AllowBroadLogins to accept this." }
+        if ($r.owner -or ($r.createtable -and $r.alterschema -and $r.sel -and $r.ins -and $r.upd -and $r.del)) {
+            Ok "$($d.Login) on $($d.Db): can create tables and read/write (owner: $($r.owner))"
+        } else {
+            Bad "$($d.Login) on $($d.Db): missing rights (create table $($r.createtable), alter dbo $($r.alterschema), select $($r.sel), insert $($r.ins), update $($r.upd), delete $($r.del)). See deploy\sql\nss-grants.sql"
+        }
+    }
+    # 2) Admin reads and corrects BoL and Sales data.
+    foreach ($db in $BolDb, $SalesDb) {
+        $r = Get-SqlRights $db $AdminLogin $pw.Admin
+        if (-not $r) { Bad "$AdminLogin cannot sign in to $db (Admin needs it for reports and corrections): $script:LastSqlError"; continue }
+        if ($r.sel -and $r.ins -and $r.upd -and $r.del) { Ok "$AdminLogin on $db`: read/write" }
+        else { Bad "$AdminLogin on $db`: needs db_datareader + db_datawriter (select $($r.sel), insert $($r.ins), update $($r.upd), delete $($r.del))" }
+    }
+    # 3) BoL and Sales read Admin's shared tables (supervisors, stations, roles, settings).
+    foreach ($d in $defs | Where-Object Key -ne 'Admin') {
+        $r = Get-SqlRights $AdminDb $d.Login $pw[$d.Key]
+        if (-not $r) { Bad "$($d.Login) cannot sign in to $AdminDb ($($d.Key) reads supervisors and stations from it): $script:LastSqlError"; continue }
+        if ($r.sel) { Ok "$($d.Login) on $AdminDb`: can read" }
+        else { Warn "$($d.Login) on $AdminDb`: can sign in but has no database-wide SELECT. Fine only if the table grants in deploy\sql\nss-grants.sql are in place (run them after Admin's first start)." }
+        if ($r.ins -or $r.upd -or $r.del -or $r.owner) { Warn "$($d.Login) can also change $AdminDb. It only needs to read it." }
+    }
+}
+
+$sqlPw = $null
+if ($CheckSql -or $Mode -eq 'Deploy') {
+    Info 'Passwords are kept in memory only, and in Deploy mode written into the new appsettings.Production.json files.'
+    $sqlPw = @{}
+    foreach ($d in $defs) { $sqlPw[$d.Key] = Read-Plain "Password for SQL login $($d.Login)" }
+    Test-SqlLogins $sqlPw
+}
+
+Step 'Summary of checks'
+Info "$script:Problems problem(s), $script:Warnings warning(s)."
+if ($Mode -eq 'Check') {
+    Info "Deploy would create, for each app: app pool + site '<prefix><App>', folder under $InstallRoot, binding http *:<port>, nothing else in IIS."
+    if ($script:Problems -eq 0) { Ok 'Ready. Re-run with -Mode Deploy (or Update).' }
+    return
+}
+if ($script:Problems -gt 0) { throw "Stopped before changing anything: fix the $script:Problems problem(s) above." }
+
+# ---------------------------------------------------------------- backup
+Step 'Backup'
+New-Item -ItemType Directory -Force $logDir | Out-Null
+& $appcmd add backup "pre-nss-$stamp" | Out-Null
+Ok "IIS config backup 'pre-nss-$stamp' (restore: appcmd restore backup pre-nss-$stamp)"
+$before | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $logDir "snapshot-before-$stamp.json")
+Start-Transcript -Path (Join-Path $logDir "deploy-$stamp.log") -Append | Out-Null
+
+function Copy-Package($d) {
+    # /XF and /XD keep the server's own settings, data and logs
+    robocopy $d.Pkg $d.Path /E /R:2 /W:2 /NFL /NDL /NP /XF appsettings.Production.json appsettings.Development.json web.config '*.example.json' /XD data logs | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $($d.Key) (exit $LASTEXITCODE)" }
+}
+
+function Write-WebConfig($d) {
+@"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <location path="." inheritInChildApplications="false">
+    <system.webServer>
+      <handlers>
+        <add name="aspNetCore" path="*" verb="*" modules="AspNetCoreModuleV2" resourceType="Unspecified" />
+      </handlers>
+      <aspNetCore processPath=".\$($d.Exe)" arguments="" hostingModel="inprocess" stdoutLogEnabled="false" stdoutLogFile=".\logs\stdout">
+        <environmentVariables>
+          <environmentVariable name="ASPNETCORE_ENVIRONMENT" value="Production" />
+          <environmentVariable name="DEPLOYMENT_MODE" value="prod" />
+          <environmentVariable name="DATABASE_PROVIDER" value="SqlServer" />
+        </environmentVariables>
+      </aspNetCore>
+      <security><requestFiltering><requestLimits maxAllowedContentLength="12582912" /></requestFiltering></security>
+    </system.webServer>
+  </location>
+</configuration>
+"@ | Set-Content -Encoding UTF8 (Join-Path $d.Path 'web.config')
+}
+
+function New-Secret { $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }
+function Write-Settings($d, $secrets) {
+    $file = Join-Path $d.Path 'appsettings.Production.json'
+    if (Test-Path $file) { Info "$file exists, left as is"; return }
+    $db = @{ Provider='SqlServer'; IsExternal=$true; CreateOnStartup=$false; DataDirectory=(Join-Path $d.Path 'data')
+             SqlServer=@{ Host=$SqlHost; Port=$SqlPort; Database=$d.Db; User=$d.Login; Password=$secrets.Pw[$d.Key]; TrustServerCertificate=$true } }
+    $cfg = [ordered]@{
+        App = [ordered]@{ DeploymentMode='prod'; AllowOtpBypass=$false; OtpLength=6; SecretKey=$secrets.SecretKey }
+        Database = $db
+        DataStorage = @{ UploadsPath=(Join-Path $d.Path 'data\uploads'); DocumentsPath=$sharedDocs }
+        AllowedHosts = '*'
+        Sites = @{ Bol=@{ Url="http://$ServerName`:$BolPort" }; Sales=@{ Url="http://$ServerName`:$SalesPort" } }
+        DataProtection = @{ KeysPath=$sharedKeys }
+    }
+    if ($d.Key -eq 'Admin') {
+        $cfg.App.SetupToken = $secrets.SetupToken; $cfg.App.SuperadminUsername = ''; $cfg.App.SuperadminPassword = ''
+        $cfg.ConnectionStrings = @{ Bol=(ConnStr $BolDb $AdminLogin $secrets.Pw.Admin); Sales=(ConnStr $SalesDb $AdminLogin $secrets.Pw.Admin) }
+    } else {
+        # BoL and Sales read Admin's shared tables with their own login
+        $cfg.ConnectionStrings = @{ Admin=(ConnStr $AdminDb $d.Login $secrets.Pw[$d.Key]) }
+    }
+    $cfg | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 $file
+    icacls $file /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" "IIS AppPool\$($d.Site):R" | Out-Null
+    Ok "Wrote $file (readable only by Administrators and its own app pool)"
+}
+
+function Test-Health($d) {
+    for ($i = 0; $i -lt 10; $i++) {
+        try { $r = Invoke-WebRequest "http://localhost:$($d.Port)/health/live" -UseBasicParsing -TimeoutSec 10
+              if ($r.StatusCode -eq 200) { Ok "$($d.Key) answers on port $($d.Port)"; return $true } } catch { Start-Sleep 3 }
+    }
+    Warn "$($d.Key) did not answer on http://localhost:$($d.Port)/health/live. Check Event Viewer > Application, or set stdoutLogEnabled=true briefly."
+    return $false
+}
+
+function Compare-Existing {
+    Step 'Existing sites unchanged?'
+    $after = Get-Snapshot; $changed = 0
+    foreach ($s in $before.Sites) {
+        $a = $after.Sites | Where-Object Name -eq $s.Name
+        if (-not $a -or $a.State -ne $s.State -or $a.Bindings -ne $s.Bindings -or $a.Path -ne $s.Path -or $a.Pool -ne $s.Pool) {
+            Bad "Site '$($s.Name)' differs from the snapshot"; $changed++ }
+    }
+    foreach ($p in $before.Pools) {
+        $a = $after.Pools | Where-Object Name -eq $p.Name
+        if (-not $a -or $a.State -ne $p.State) { Bad "App pool '$($p.Name)' differs from the snapshot"; $changed++ }
+    }
+    if ($changed -eq 0) { Ok "All $(@($before.Sites).Count) existing sites and $(@($before.Pools).Count) pools are as they were." }
+}
+
+# ---------------------------------------------------------------- deploy
+try {
+    if ($Mode -eq 'Deploy') {
+        $secrets = [pscustomobject]@{ SecretKey=(New-Secret); SetupToken=(New-Secret); Pw=$sqlPw }
+
+        Step 'Folders and permissions'
+        foreach ($dir in $sharedKeys, $sharedDocs) { New-Item -ItemType Directory -Force $dir | Out-Null }
+        foreach ($d in $sel) {
+            New-Item -ItemType Directory -Force $d.Path, (Join-Path $d.Path 'data'), (Join-Path $d.Path 'logs') | Out-Null
+            $script:Created.Add(@{ Kind='Folder'; Path=$d.Path })
+        }
+
+        foreach ($d in $sel) {
+            Step "$($d.Key): app pool, files, site"
+            New-WebAppPool -Name $d.Site | Out-Null
+            $script:Created.Add(@{ Kind='Pool'; Name=$d.Site })
+            $pp = "IIS:\AppPools\$($d.Site)"
+            Set-ItemProperty $pp managedRuntimeVersion ''
+            Set-ItemProperty $pp startMode 'AlwaysRunning'
+            Set-ItemProperty $pp processModel.idleTimeout ([TimeSpan]::Zero)
+            Set-ItemProperty $pp processModel.identityType 'ApplicationPoolIdentity'
+            Ok "App pool $($d.Site) (No Managed Code, own identity)"
+
+            Copy-Package $d
+            Write-WebConfig $d
+            Write-Settings $d $secrets
+            Set-Content (Join-Path $d.Path $marker) "Created by Deploy-Nss.ps1 on $stamp"
+
+            $id = "IIS AppPool\$($d.Site)"
+            icacls $d.Path /grant "${id}:(OI)(CI)RX" | Out-Null
+            icacls (Join-Path $d.Path 'data') /grant "${id}:(OI)(CI)M" | Out-Null
+            icacls (Join-Path $d.Path 'logs') /grant "${id}:(OI)(CI)M" | Out-Null
+            $keyRight = if ($d.Key -eq 'Admin') { 'M' } else { 'RX' }
+            icacls $sharedKeys /grant "${id}:(OI)(CI)$keyRight" | Out-Null
+            if ($d.Key -ne 'Sales') { icacls $sharedDocs /grant "${id}:(OI)(CI)M" | Out-Null }
+
+            # All files are in place before the site exists, so its first start sees the final config
+            New-Website -Name $d.Site -PhysicalPath $d.Path -ApplicationPool $d.Site -Port $d.Port -IPAddress '*' | Out-Null
+            $script:Created.Add(@{ Kind='Site'; Name=$d.Site })
+            Ok "Site $($d.Site) on http://*:$($d.Port)"
+
+            if ($OpenFirewall) {
+                New-NetFirewallRule -DisplayName "NSS $($d.Key) ($($d.Port))" -Group 'NSS Apps' -Direction Inbound -Protocol TCP -LocalPort $d.Port -Action Allow | Out-Null
+                $script:Created.Add(@{ Kind='Firewall'; Name="NSS $($d.Key) ($($d.Port))" })
+                Ok "Firewall rule for TCP $($d.Port)"
+            }
+        }
+
+        Step 'Start (Admin first: it creates the shared key ring)'
+        foreach ($d in ($sel | Sort-Object { if ($_.Key -eq 'Admin') { 0 } else { 1 } })) {
+            Start-WebAppPool $d.Site -ErrorAction SilentlyContinue; Start-Website $d.Site
+            [void](Test-Health $d)
+        }
+        Step 'Next'
+        Info "If BoL or Sales can't read supervisors/stations: now that Admin has created its tables, run section 3 of deploy\sql\nss-grants.sql, then recycle $SitePrefix`Bol and $SitePrefix`Sales."
+        Info "Create the first admin: POST http://localhost:$AdminPort/api/setup/bootstrap with header X-Setup-Token = the SetupToken in $(Join-Path ($defs[0].Path) 'appsettings.Production.json'), then blank SetupToken and recycle $($defs[0].Site)."
+    }
+
+    if ($Mode -eq 'Update') {
+        foreach ($d in $sel) {
+            Step "Update $($d.Key)"
+            $bak = Join-Path $logDir "$($d.Folder)-before-$stamp"
+            robocopy $d.Path $bak /E /XD data logs /NFL /NDL /NP | Out-Null
+            Ok "Previous files saved to $bak"
+            $off = Join-Path $d.Path 'app_offline.htm'
+            '<html><body><h2>Updating, back in a minute.</h2></body></html>' | Set-Content $off
+            Start-Sleep 3
+            try { Copy-Package $d } finally { Remove-Item $off -ErrorAction SilentlyContinue }
+            [void](Test-Health $d)
+        }
+    }
+    Compare-Existing
+}
+catch {
+    Bad "Error: $($_.Exception.Message)"
+    if ($Mode -eq 'Deploy' -and $script:Created.Count -gt 0) {
+        Step 'Rolling back only what this run created'
+        for ($i = $script:Created.Count - 1; $i -ge 0; $i--) {
+            $c = $script:Created[$i]
+            try {
+                switch ($c.Kind) {
+                    'Firewall' { Remove-NetFirewallRule -DisplayName $c.Name }
+                    'Site'     { Remove-Website -Name $c.Name }
+                    'Pool'     { Remove-WebAppPool -Name $c.Name }
+                    'Folder'   { Rename-Item $c.Path "$($c.Path).failed-$stamp" }   # renamed, not deleted
+                }
+                Info "removed $($c.Kind) $($c.Name)$($c.Path)"
+            } catch { Warn "Could not remove $($c.Kind) $($c.Name)$($c.Path): $($_.Exception.Message)" }
+        }
+        Compare-Existing
+    }
+    throw
+}
+finally {
+    try { Stop-Transcript | Out-Null } catch { }
+}
