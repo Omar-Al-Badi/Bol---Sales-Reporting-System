@@ -218,11 +218,43 @@ $logDir = Join-Path $InstallRoot '_deploy-logs'
 $releaseDir = Join-Path $InstallRoot '_releases'   # previous app versions, one folder per app and date
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 
+# ---------------------------------------------------------------- .NET SDK (only with your permission)
+function Test-DotNetSdk { @(if (Get-Command dotnet -ErrorAction SilentlyContinue) { & dotnet --list-sdks 2>$null | Where-Object { $_ -match '^8\.|^9\.|^1\d\.' } }).Count -gt 0 }
+
+# Downloads Microsoft's official .NET 8 SDK installer, checks its SHA-512 against Microsoft's release list, and installs it.
+function Install-DotNetSdk {
+    Step '.NET 8 SDK'
+    Info 'Building the apps needs the .NET 8 SDK, which is not installed here.'
+    Info 'It installs next to the existing .NET versions, does not touch IIS or other apps, and is about 250 MB.'
+    if ((Read-Host 'Download and install it now from Microsoft? (Y/N) [N]').Trim() -notmatch '^[Yy]') { return $false }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $meta = Invoke-RestMethod 'https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/8.0/releases.json'
+    $ver = $meta.'latest-sdk'
+    $file = $meta.releases | ForEach-Object { $_.sdk; if ($_.PSObject.Properties['sdks']) { $_.sdks } } | Where-Object { $_.version -eq $ver } | Select-Object -First 1 |
+            ForEach-Object { $_.files } | Where-Object { $_.rid -eq 'win-x64' -and $_.name -like '*.exe' } | Select-Object -First 1
+    if (-not $file) { throw "Could not find the .NET SDK $ver installer in Microsoft's release list." }
+    $exe = Join-Path $env:TEMP "dotnet-sdk-$ver-win-x64.exe"
+    Info "Downloading .NET SDK $ver ..."
+    Invoke-WebRequest $file.url -OutFile $exe -UseBasicParsing
+    $hash = (Get-FileHash $exe -Algorithm SHA512).Hash
+    if ($hash -ne $file.hash.ToUpper()) { Remove-Item $exe -ErrorAction SilentlyContinue; throw 'The downloaded installer did not match Microsoft''s checksum; it was deleted and not run.' }
+    Ok 'Download verified against Microsoft''s checksum'
+    Info 'Installing (a minute or two)...'
+    $p = Start-Process $exe -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
+    Remove-Item $exe -ErrorAction SilentlyContinue
+    if ($p.ExitCode -notin 0, 3010) { throw "The .NET SDK installer failed (exit code $($p.ExitCode))." }
+    $dn = Join-Path $env:ProgramFiles 'dotnet'
+    if (($env:Path -split ';') -notcontains $dn) { $env:Path = "$dn;$env:Path" }
+    if (-not (Test-DotNetSdk)) { throw 'The .NET SDK was installed but cannot be found yet. Close this window, open deploy-sv-app.cmd again and choose 3.' }
+    Ok ".NET SDK $ver installed"
+    return $true
+}
+
 # ---------------------------------------------------------------- build when needed
 # Deploy/Update need the built apps. If they are missing, offer to build them here (only if the .NET SDK is installed).
 if ($Mode -in 'Deploy', 'Update' -and -not $Publish) {
     $missing = @($sel | Where-Object { -not (Test-Path (Join-Path $_.Pkg $_.Exe)) })
-    $hasSdk = (Get-Command dotnet -ErrorAction SilentlyContinue) -and (@(& dotnet --list-sdks 2>$null) | Where-Object { $_ -match '^\d' }).Count -gt 0
+    $hasSdk = Test-DotNetSdk
     $hasRepo = Test-Path (Join-Path (Split-Path -Parent $__scriptDir) 'Portal.slnx')
     if ($Mode -eq 'Update' -and $missing.Count -eq 0 -and $hasSdk -and $hasRepo) {
         # An update usually means new code: offer a fresh build so old packages aren't deployed by mistake.
@@ -237,7 +269,8 @@ if ($Mode -in 'Deploy', 'Update' -and -not $Publish) {
         if ($hasSdk -and $hasRepo) {
             if ((Read-Host 'Build them now? (Y/N) [Y]').Trim() -notmatch '^[Nn]') { $Publish = $true }
         } else {
-            Info 'They can''t be built on this machine (the .NET 8 SDK is not installed). Build them on another PC with menu option 3, copy its publish folder here, and run this again.'
+            if ($hasRepo -and (Read-Host 'Build them now? (Y/N) [Y]').Trim() -notmatch '^[Nn]') { $Publish = $true }   # the build asks before installing the SDK
+            elseif (-not $hasRepo) { Info 'The project files are not next to this script, so the apps cannot be built here.' }
         }
     }
 }
@@ -247,7 +280,9 @@ if ($Publish) {
     Step "Publishing to $PackageRoot"
     $repo = Split-Path -Parent $__scriptDir
     if (-not (Test-Path (Join-Path $repo 'Portal.slnx'))) { throw "Portal.slnx not found in $repo; keep this script in the repo's deploy folder." }
-    if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'dotnet SDK not found. Install the .NET 8 SDK on the build PC (not needed on the server).' }
+    if (-not (Test-DotNetSdk) -and -not (Install-DotNetSdk)) {
+        throw 'The apps were not built: the .NET 8 SDK is needed and was not installed. Choose 3 again and answer Y to install it.'
+    }
     foreach ($d in $sel) {
         $out = Join-Path $PackageRoot $d.Folder
         if (Test-Path $out) { Remove-Item $out -Recurse -Force }
@@ -850,5 +885,9 @@ catch {
     if (-not $__interactive) { throw }
 }
 finally {
-    if ($__interactive) { Write-Host ''; [void](Read-Host 'Press Enter to close') }
+    if ($__interactive) {
+        Write-Host ''
+        $again = (Read-Host 'Press Enter to go back to the menu, or type Q to close').Trim()
+        if ($again -notmatch '^[Qq]') { & $PSCommandPath }   # fresh run of the menu, same window
+    }
 }
