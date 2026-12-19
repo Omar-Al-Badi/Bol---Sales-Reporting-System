@@ -65,7 +65,7 @@ param(
     [string]$Mode = 'Check',
 
     # Folder holding the publish output: <PackageRoot>\admin, \bol, \sales. Defaults to <repo>\publish.
-    [string]$PackageRoot = (Join-Path (Split-Path -Parent $PSScriptRoot) 'publish'),
+    [string]$PackageRoot = '',
 
     # Run dotnet publish (self-contained, win-x64) from this repo into PackageRoot first. Needs the .NET 8 SDK.
     [switch]$Publish,
@@ -108,6 +108,10 @@ param(
 
 # Run with no options = menu mode. The window then stays open at the end, and on any error, so nothing is missed.
 $__interactive = $PSBoundParameters.Count -eq 0
+
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param() defaults, so the package folder default is set here.
+$__scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $PackageRoot) { $PackageRoot = [IO.Path]::Combine((Split-Path -Parent $__scriptDir), 'publish') }
 
 # Menu mode without admin rights: ask Windows to reopen this script as Administrator (UAC prompt), in its own window.
 if ($__interactive) {
@@ -208,7 +212,7 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 if ($Mode -in 'Deploy', 'Update' -and -not $Publish) {
     $missing = @($sel | Where-Object { -not (Test-Path (Join-Path $_.Pkg $_.Exe)) })
     $hasSdk = (Get-Command dotnet -ErrorAction SilentlyContinue) -and (@(& dotnet --list-sdks 2>$null) | Where-Object { $_ -match '^\d' }).Count -gt 0
-    $hasRepo = Test-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Portal.slnx')
+    $hasRepo = Test-Path (Join-Path (Split-Path -Parent $__scriptDir) 'Portal.slnx')
     if ($Mode -eq 'Update' -and $missing.Count -eq 0 -and $hasSdk -and $hasRepo) {
         # An update usually means new code: offer a fresh build so old packages aren't deployed by mistake.
         Step 'App packages'
@@ -230,7 +234,7 @@ if ($Mode -in 'Deploy', 'Update' -and -not $Publish) {
 # ---------------------------------------------------------------- publish (optional)
 if ($Publish) {
     Step "Publishing to $PackageRoot"
-    $repo = Split-Path -Parent $PSScriptRoot
+    $repo = Split-Path -Parent $__scriptDir
     if (-not (Test-Path (Join-Path $repo 'Portal.slnx'))) { throw "Portal.slnx not found in $repo; keep this script in the repo's deploy folder." }
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'dotnet SDK not found. Install the .NET 8 SDK on the build PC (not needed on the server).' }
     foreach ($d in $sel) {
